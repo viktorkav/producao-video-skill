@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""Exporta plano.json (+ apoios/animacoes opcionais) para FCPXML 1.9 e EDL (CMX 3600).
+"""Exporta plano.json (+ apoios/animacoes opcionais) para FCPXML 1.9 valido e EDL (CMX 3600).
 
-Compativel com DaVinci Resolve, Premiere Pro e Final Cut Pro, mantendo a midia
-original intocada (zero re-encode), com marcadores de funcao/destaques e suporte
-multi-faixa (V1 A-roll + faixas conectadas para telas cheias e overlays).
+Correcoes garantidas:
+- Ordem DTD FCPXML 1.9: clipes conectados (`asset-clip lane=...`) sempre vem
+  ANTES de `<marker>` dentro do clipe pai da spine.
+- Falha explicita (exit 1) se algum arquivo de apoio listado em `--apoios` nao
+  existir no disco (use `--ignorar-ausentes` para seguir mesmo assim).
+- Contagem de quadros exata na taxa real (`29.97` usa SMPTE Drop-Frame no EDL
+  para evitar deriva de ~3.6 s/hora; `23.976` conta quadros pela taxa real).
 
 Uso:
   python3 exportar_edl.py work/plano.json --midia fonte.mp4 --saida entrega
-                          [--apoios work/plano-apoios.json]
+                          [--apoios work/plano-apoios.json] [--ignorar-ausentes]
 """
 from __future__ import annotations
 
@@ -50,14 +54,41 @@ def ffprobe_meta(midia: Path) -> dict[str, Any]:
     }
 
 
-def _smpte(seg: float, fps_int: int) -> str:
-    total_frames = max(0, int(round(seg * fps_int)))
-    f = total_frames % fps_int
-    total_s = total_frames // fps_int
+def _eh_drop_frame_2997(fps: Fraction) -> bool:
+    return abs(float(fps) - (30000.0 / 1001.0)) < 0.005
+
+
+def smpte_de_quadros(total_frames: int, fps: Fraction) -> str:
+    """Formata contagem exata de quadros em SMPTE (Drop-Frame para 29.97, NDF nos demais)."""
+    total_frames = max(0, total_frames)
+    nominal = max(1, int(round(float(fps))))
+
+    if _eh_drop_frame_2997(fps):
+        # SMPTE 29.97 Drop-Frame: 17982 quadros por bloco de 10 minutos; 1798 nos minutos 1..9
+        d, m = divmod(total_frames, 17982)
+        if m >= 2:
+            drop_frames = 18 * d + 2 * ((m - 2) // 1798)
+        else:
+            drop_frames = 18 * d
+        adj = total_frames + drop_frames
+        f = adj % 30
+        total_s = adj // 30
+        s = total_s % 60
+        mi = (total_s // 60) % 60
+        h = total_s // 3600
+        return f"{h:02d}:{mi:02d}:{s:02d};{f:02d}"
+
+    f = total_frames % nominal
+    total_s = total_frames // nominal
     s = total_s % 60
-    m = (total_s // 60) % 60
+    mi = (total_s // 60) % 60
     h = total_s // 3600
-    return f"{h:02d}:{m:02d}:{s:02d}:{f:02d}"
+    return f"{h:02d}:{mi:02d}:{s:02d}:{f:02d}"
+
+
+def smpte_de_segundos(seg: float, fps: Fraction) -> str:
+    quadros = max(0, int(round(seg * float(fps))))
+    return smpte_de_quadros(quadros, fps)
 
 
 def _fcpxml_time(quadros: int, fps: Fraction) -> str:
@@ -65,46 +96,65 @@ def _fcpxml_time(quadros: int, fps: Fraction) -> str:
     return f"{frac.numerator}/{frac.denominator}s"
 
 
-def _carregar_apoios(apoios_path: Path | None) -> list[dict[str, Any]]:
-    if not apoios_path or not apoios_path.exists():
-        return []
+def _carregar_apoios(apoios_path: Path | None) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    if not apoios_path:
+        return [], []
+    if not apoios_path.exists():
+        raise FileNotFoundError(f"Arquivo de apoios nao encontrado: {apoios_path}")
     dados = json.loads(apoios_path.read_text(encoding="utf-8"))
     lista = dados.get("cenas") or dados.get("apoios") or []
     base = apoios_path.parent
-    resolvidos: list[dict[str, Any]] = []
+    validos: list[dict[str, Any]] = []
+    ausentes: list[dict[str, str]] = []
     for item in lista:
         copia = dict(item)
         arq = copia.get("arquivo")
-        if arq:
-            p = Path(arq)
-            if not p.is_absolute() and not p.exists():
-                cand = base / p
-                if cand.exists():
-                    p = cand
-            copia["_path"] = p
-        resolvidos.append(copia)
-    return resolvidos
+        if not arq:
+            ausentes.append({"id": str(copia.get("id", "?")), "arquivo": "(campo arquivo vazio)"})
+            continue
+        p = Path(arq)
+        if not p.is_absolute() and not p.exists():
+            cand = base / p
+            if cand.exists():
+                p = cand
+        if not p.is_file():
+            ausentes.append({"id": str(copia.get("id", "?")), "arquivo": str(arq)})
+            continue
+        copia["_path"] = p
+        validos.append(copia)
+    return validos, ausentes
 
 
 def gerar_edl(plano: dict[str, Any], midia: Path, meta: dict[str, Any], apoios: list[dict[str, Any]]) -> str:
     slug = plano.get("slug", "corte")
-    fps_int = max(1, int(round(float(meta["fps"]))))
+    fps: Fraction = meta["fps"]
+    fps_f = float(fps)
+    df = _eh_drop_frame_2997(fps)
     clip_nome = midia.name
-    linhas = [f"TITLE: {slug}", "FCM: NON-DROP FRAME", ""]
+    linhas = [
+        f"TITLE: {slug}",
+        "FCM: DROP FRAME" if df else "FCM: NON-DROP FRAME",
+        "",
+    ]
 
     destaques_por_trecho: dict[str, list[dict[str, Any]]] = {}
     for d in plano.get("destaques", []):
         destaques_por_trecho.setdefault(str(d.get("trecho_id", "")), []).append(d)
 
-    rec_cursor = 3600.0
+    # 01:00:00:00 (ou 01:00:00;00 em DF): 107892 quadros em 29.97 DF, 3600*nominal em NDF
+    rec_q = 107892 if df else 3600 * max(1, int(round(fps_f)))
+
     for idx, tr in enumerate(plano.get("trechos", []), start=1):
         ini = float(tr["inicio"])
         fim = float(tr["fim"])
-        dur = max(0.0, fim - ini)
-        src_in = _smpte(ini, fps_int)
-        src_out = _smpte(fim, fps_int)
-        rec_in = _smpte(rec_cursor, fps_int)
-        rec_out = _smpte(rec_cursor + dur, fps_int)
+        src_in_q = max(0, int(round(ini * fps_f)))
+        src_out_q = max(src_in_q + 1, int(round(fim * fps_f)))
+        dur_q = src_out_q - src_in_q
+
+        src_in = smpte_de_quadros(src_in_q, fps)
+        src_out = smpte_de_quadros(src_out_q, fps)
+        rec_in = smpte_de_quadros(rec_q, fps)
+        rec_out = smpte_de_quadros(rec_q + dur_q, fps)
 
         linhas.append(f"{idx:03d}  AX       AA/V  C        {src_in} {src_out} {rec_in} {rec_out}")
         linhas.append(f"* FROM CLIP NAME: {clip_nome}")
@@ -115,23 +165,28 @@ def gerar_edl(plano: dict[str, Any], midia: Path, meta: dict[str, Any], apoios: 
         for d in destaques_por_trecho.get(str(tr.get("id", "")), []):
             dt = float(d.get("fonte_s", ini))
             if ini <= dt <= fim:
-                loc_tc = _smpte(rec_cursor + (dt - ini), fps_int)
+                delta_q = max(0, int(round((dt - ini) * fps_f)))
+                loc_tc = smpte_de_quadros(rec_q + delta_q, fps)
                 linhas.append(
                     f"* LOC: {loc_tc} YELLOW DESTAQUE [{d.get('tipo', 'visual')}]: "
                     f"{d.get('texto', '')} ({d.get('motivo', '')})"
                 )
 
         linhas.append("")
-        rec_cursor += dur
+        rec_q += dur_q
 
     if apoios:
-        linhas.append("* --- APOIOS / ANIMACOES (timeline) ---")
+        linhas.append("* --- APOIOS / ANIMACOES (referencia; para faixas automaticas importe o .fcpxml) ---")
+        base_q = 107892 if df else 3600 * max(1, int(round(fps_f)))
         for ap in apoios:
-            tc_in = _smpte(3600.0 + float(ap["inicio"]), fps_int)
-            tc_out = _smpte(3600.0 + float(ap["fim"]), fps_int)
+            ap_in_q = base_q + max(0, int(round(float(ap["inicio"]) * fps_f)))
+            ap_out_q = base_q + max(0, int(round(float(ap["fim"]) * fps_f)))
             tipo = ap.get("tipo", "tela-cheia")
             arq = ap.get("arquivo", "(sem arquivo)")
-            linhas.append(f"* APOIO {ap.get('id', '?')} [{tipo}] {tc_in}-{tc_out} -> {arq}")
+            linhas.append(
+                f"* APOIO {ap.get('id', '?')} [{tipo}] "
+                f"{smpte_de_quadros(ap_in_q, fps)}-{smpte_de_quadros(ap_out_q, fps)} -> {arq}"
+            )
         linhas.append("")
 
     return "\n".join(linhas)
@@ -141,6 +196,8 @@ def gerar_fcpxml(plano: dict[str, Any], midia: Path, meta: dict[str, Any], apoio
     slug = plano.get("slug", "corte")
     fps: Fraction = meta["fps"]
     fps_f = float(fps)
+    df = _eh_drop_frame_2997(fps)
+    tc_fmt = "DF" if df else "NDF"
     dur_fonte_q = max(1, int(round(meta["duration"] * fps_f)))
     frame_dur = _fcpxml_time(1, fps)
     uri = "file://" + quote(str(midia.resolve()))
@@ -151,7 +208,7 @@ def gerar_fcpxml(plano: dict[str, Any], midia: Path, meta: dict[str, Any], apoio
         resources,
         "format",
         id="r1",
-        name=f"FFVideoFormat{meta['height']}p{int(round(fps_f))}",
+        name=f"FFVideoFormat{meta['height']}p{round(fps_f, 2):g}",
         frameDuration=frame_dur,
         width=str(meta["width"]),
         height=str(meta["height"]),
@@ -172,13 +229,10 @@ def gerar_fcpxml(plano: dict[str, Any], midia: Path, meta: dict[str, Any], apoio
     )
     ET.SubElement(asset, "media-rep", kind="original-media", src=uri)
 
-    # Registra assets de apoios/animacoes (quando os arquivos existem)
     apoio_refs: dict[str, str] = {}
     prox_id = 3
     for ap in apoios:
-        p: Path | None = ap.get("_path")
-        if not p or not p.is_file():
-            continue
+        p: Path = ap["_path"]
         chave = str(p.resolve())
         if chave in apoio_refs:
             continue
@@ -213,7 +267,7 @@ def gerar_fcpxml(plano: dict[str, Any], midia: Path, meta: dict[str, Any], apoio
         format="r1",
         duration=_fcpxml_time(total_q, fps),
         tcStart="3600/1s",
-        tcFormat="NDF",
+        tcFormat=tc_fmt,
         audioLayout="stereo",
         audioRate="48k",
     )
@@ -223,8 +277,8 @@ def gerar_fcpxml(plano: dict[str, Any], midia: Path, meta: dict[str, Any], apoio
     for d in plano.get("destaques", []):
         destaques_por_trecho.setdefault(str(d.get("trecho_id", "")), []).append(d)
 
-    # Monta spine (V1) e guarda janelas para conectar apoios nas faixas superiores (lane 2 = V3, lane 3 = V4)
-    clips_info: list[tuple[ET.Element, int, int, int]] = []
+    # 1) Cria todos os clipes da spine (V1), adiando <marker> para DEPOIS dos clipes conectados (exigencia DTD 1.9)
+    clips_info: list[tuple[ET.Element, int, int, int, list[dict[str, str]]]] = []
     offset_q = 0
     for idx, tr in enumerate(trechos, start=1):
         ini = float(tr["inicio"])
@@ -243,42 +297,41 @@ def gerar_fcpxml(plano: dict[str, Any], midia: Path, meta: dict[str, Any], apoio
             start=_fcpxml_time(start_q, fps),
             duration=_fcpxml_time(dur_q, fps),
             format="r1",
-            tcFormat="NDF",
+            tcFormat=tc_fmt,
         )
-        ET.SubElement(
-            clip,
-            "marker",
-            start=_fcpxml_time(start_q, fps),
-            duration=frame_dur,
-            value=f"[{func}] {titulo}",
-            note=str(tr.get("fala", ""))[:200],
-        )
+        marcadores: list[dict[str, str]] = [
+            {
+                "start": _fcpxml_time(start_q, fps),
+                "duration": frame_dur,
+                "value": f"[{func}] {titulo}",
+                "note": str(tr.get("fala", ""))[:200],
+            }
+        ]
         for d in destaques_por_trecho.get(str(tr.get("id", "")), []):
             dt = float(d.get("fonte_s", ini))
             if ini <= dt <= fim:
-                ET.SubElement(
-                    clip,
-                    "marker",
-                    start=_fcpxml_time(int(round(dt * fps_f)), fps),
-                    duration=frame_dur,
-                    value=f"DESTAQUE ({d.get('tipo', 'visual')}): {d.get('texto', '')}",
-                    note=str(d.get("motivo", "")),
+                marcadores.append(
+                    {
+                        "start": _fcpxml_time(int(round(dt * fps_f)), fps),
+                        "duration": frame_dur,
+                        "value": f"DESTAQUE ({d.get('tipo', 'visual')}): {d.get('texto', '')}",
+                        "note": str(d.get("motivo", "")),
+                    }
                 )
-        clips_info.append((clip, offset_q, offset_q + dur_q, start_q))
+        clips_info.append((clip, offset_q, offset_q + dur_q, start_q, marcadores))
         offset_q += dur_q
 
-    # Conecta apoios/animacoes (telas cheias na lane 2, overlays na lane 3) ao clipe da V1 correspondente
+    # 2) Conecta os apoios/animacoes (lane 2 = telas cheias, lane 3 = overlays) ANTES dos marcadores
     for ap in apoios:
-        p: Path | None = ap.get("_path")
-        if not p or str(p.resolve()) not in apoio_refs or not clips_info:
-            continue
+        p: Path = ap["_path"]
         rid = apoio_refs[str(p.resolve())]
+        if not clips_info:
+            continue
         ap_ini_q = max(0, int(round(float(ap["inicio"]) * fps_f)))
         ap_dur_q = max(1, int(round((float(ap["fim"]) - float(ap["inicio"])) * fps_f)))
         lane = "3" if str(ap.get("tipo", "")).lower() == "overlay" else "2"
 
-        # Acha o clipe da spine que cobre ap_ini_q (ou o mais proximo)
-        alvo_clip, c_off, _, c_start = next(
+        alvo_clip, c_off, _, c_start, _ = next(
             (ci for ci in clips_info if ci[1] <= ap_ini_q < ci[2]),
             clips_info[-1],
         )
@@ -293,8 +346,13 @@ def gerar_fcpxml(plano: dict[str, Any], midia: Path, meta: dict[str, Any], apoio
             start="0/1s",
             duration=_fcpxml_time(ap_dur_q, fps),
             format="r1",
-            tcFormat="NDF",
+            tcFormat=tc_fmt,
         )
+
+    # 3) Agora adiciona os <marker> ao final de cada clipe (ordem valida pelo FCPXML 1.9 DTD)
+    for clip, _, _, _, marcadores in clips_info:
+        for mk in marcadores:
+            ET.SubElement(clip, "marker", **mk)
 
     ET.indent(fcpxml, space="  ")
     return '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE fcpxml>\n' + ET.tostring(fcpxml, encoding="unicode") + "\n"
@@ -305,13 +363,32 @@ def main() -> int:
     parser.add_argument("plano", type=Path, help="Caminho do plano.json")
     parser.add_argument("--midia", type=Path, required=True, help="Video de origem (A-roll)")
     parser.add_argument("--apoios", type=Path, default=None, help="JSON opcional de cenas/apoios (Modo 2/3)")
+    parser.add_argument(
+        "--ignorar-ausentes",
+        action="store_true",
+        help="Permite exportar mesmo quando algum arquivo de apoio nao existe no disco",
+    )
     parser.add_argument("--saida", type=Path, required=True, help="Pasta de entrega")
     args = parser.parse_args()
 
     plano = json.loads(args.plano.read_text(encoding="utf-8"))
-    apoios = _carregar_apoios(args.apoios)
+    apoios, ausentes = _carregar_apoios(args.apoios)
     meta = ffprobe_meta(args.midia)
     slug = plano.get("slug") or "corte"
+
+    if ausentes and not args.ignorar_ausentes:
+        print(
+            json.dumps(
+                {
+                    "erro": "apoios_ausentes",
+                    "mensagem": "Arquivos de apoio ausentes no disco; corrija os caminhos ou passe --ignorar-ausentes.",
+                    "apoios_ausentes": ausentes,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 1
 
     args.saida.mkdir(parents=True, exist_ok=True)
     edl_path = args.saida / f"{slug}.edl"
@@ -326,8 +403,10 @@ def main() -> int:
                 "edl": str(edl_path),
                 "fcpxml": str(fcpxml_path),
                 "fps": str(meta["fps"]),
+                "drop_frame_edl": _eh_drop_frame_2997(meta["fps"]),
                 "trechos": len(plano.get("trechos", [])),
-                "apoios_conectados": sum(1 for a in apoios if a.get("_path") and a["_path"].is_file()),
+                "apoios_conectados": len(apoios),
+                "apoios_ausentes": ausentes,
             },
             ensure_ascii=False,
             indent=2,

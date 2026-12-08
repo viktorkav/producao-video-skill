@@ -1,90 +1,103 @@
 # Modo 2 — Animar vídeo longo (neutro em identidade visual)
 
-Produz animações e composições visuais (Remotion ou motor escolhido no `perfil.md`) seguindo **estritamente o Design System da vault do criador**, evitando os erros clássicos de produção: animar em cima de tempos errados, criar 15 peças sem validar o estilo, repetir o mesmo layout ou quebrar o ritmo da edição.
+Produz animações e gráficos (Remotion ou motor definido em `$PERFIL`) seguindo **estritamente o Design System da vault do criador**, com piloto validado antes do lote, ritmo checado por script e `manifesto-apoios.json` pronto para o Modo 3.
 
 ---
 
-## Regra de neutralidade visual (obrigatória)
+## Identidade visual (regra obrigatória)
 
-- **Leia o Design System da vault do criador** (caminho salvo em `perfil.md`) antes de desenhar ou codar qualquer peça.
-- Use **apenas** as cores, fontes, raios, espaçamentos, ícones e tom visual definidos lá (ou confirmados por ele).
-- Nunca aplique um visual padrão genérico ou de terceiros se o criador tem Design System próprio. Se faltar algum token (ex.: cor de destaque ou fundo de overlay), pergunte em 1 linha antes de inventar.
-
----
-
-## Passo 1 — Medir a montagem viva primeiro
-
-Nunca anime em cima de tempos chutados do roteiro quando já existe montagem decupada.
-
-1. Leia a timeline decupada atual (`work/plano.json`, `entrega/legenda.srt`, FCPXML ou transcrição da montagem já ajustada pelo criador) e salve as falas sincronizadas na timeline em `work/falas-montagem.json`.
-   - Se o vídeo ainda não foi gravado/montado, trabalhe com tempos provisórios marcados como `PROVISÓRIO` e reprojete tudo antes dos renders finais.
-2. Monte `work/mapa-cenas.md` e `work/cenas.json` listando cada peça visual planejada:
-   - `id`, `tipo` (`tela-cheia` ou `overlay`), `layout` (nome da silhueta visual: ex. `comparacao`, `linha-do-tempo`, `grafico`, `interface`, `texto-destaque`, `lista`), `inicio`, `fim`, `fala_ancora` (trecho literal da fala que dispara a entrada) e `o_que_prova` (o que aquela cena ajuda o espectador a entender — nunca "só enfeite").
+1. Leia o Design System apontado em `$PERFIL`.
+2. Se ainda estiver como `"não configurado"`, peça o caminho da vault/Design System (ou feche com ele 3 escolhas rápidas: cor de fundo, cor de destaque e fonte) antes de desenhar a primeira peça.
+3. Mapeie os tokens reais do criador num arquivo único (ex.: `src/tokens.ts` no Remotion) importado por todas as cenas — mantenha a identidade visual 100% fiel ao material dele.
 
 ---
 
-## Passo 2 — Validar ritmo e cobertura (antes de codar!)
+## Passo 1 — Medir a montagem viva e mapear cenas
 
-Rode o validador determinístico de ritmo em `work/cenas.json`:
+1. Anime sempre sobre a **montagem já medida**: leia a timeline atual (`work/plano.json`, `.fcpxml` + `kit/transcricao.json`, ou `.srt` exportado do editor). *(Se o vídeo ainda não foi gravado, marque os tempos como `PROVISÓRIO` e reprojete tudo pelo Modo 3 antes dos renders finais.)*
+2. Crie `work/mapa-cenas.md` e `work/cenas.json` ([schema](esquemas-e-scripts.md#formato-do-cenasjson-e-manifesto-apoiosjson)) com `id`, `tipo` (`tela-cheia` ou `overlay`), `layout`, `inicio`, `fim`, `fala_ancora` (frase literal que dispara a cena) e `o_que_prova`.
+
+**Pronto:** `work/cenas.json` preenchido com falas literais da montagem medida. Atualize a 1ª linha de `NOTAS.md` para `estado: modo-2-passo-2`.
+
+---
+
+## Passo 2 — Validar ritmo e cobertura
+
+Rode o validador com os parâmetros do perfil do criador (padrões explicados em [esquemas-e-scripts.md](esquemas-e-scripts.md#padrões-de-ritmo-e-cobertura)):
 
 ```bash
 python3 "$S/checar_cobertura.py" work/cenas.json --duracao <duracao_video_s> \
-  --saida work/cobertura.json
+  --perfil "$PERFIL" --saida work/cobertura.json
 ```
 
-O script barra automaticamente as maiores tretas de ritmo na edição:
-- **1ª tela cheia cedo demais:** o rosto do apresentador precisa abrir o vídeo por pelo menos `2,0 s` antes da primeira tela cheia.
-- **Vão curto de rosto ("piscada"):** entre duas telas cheias, ou elas emendam coladas (`vão <= 0,25 s`), ou deixam pelo menos `5,0 s` de rosto respirando (overlays não interrompem o rosto). Vão de `0,3 s` a `4,9 s` dá sensação de corte apressado.
-- **Sobreposição e fora de ordem:** duas telas cheias disputando o mesmo intervalo.
-- **Monotonia visual:** duas cenas vizinhas com o mesmo `layout` / silhueta.
-- **Cobertura em bloco proibido:** cena caindo em cima de patrocínio, CTA ou encerramento declarado em `blocos_proibidos`.
+Resolva todos os erros (`primeira_cheia_cedo`, `vao_curto_rosto`, `sobreposicao`, `bloco_proibido`) e revise avisos de `layout_repetido` antes de começar a codar.
 
-Corrija `work/cenas.json` até `checar_cobertura.py` sair limpo (ou registre exceção intencional do criador).
-
-**Pronto:** mapa de cenas aprovado no ritmo, sem vãos curtos nem conflito de layout.
+**Pronto:** `checar_cobertura.py` aprovado (`aprovado: true`) ou exceção registrada com motivo do criador. Atualize a 1ª linha de `NOTAS.md` para `estado: modo-2-passo-3`.
 
 ---
 
-## Passo 3 — Levantar o material real antes de codar
+## Passo 3 — Levantar material real com procedência
 
-Antes de começar a desenhar telas falsas ou dados inventados:
-1. Liste todos os prints, capturas de tela, logos oficiais, gráficos de dados ou vídeos de apoio reais que as cenas precisam.
-2. Confira o que o criador já tem na pasta do projeto ou na vault (para não baixar nem recriar o que já existe).
-3. Salve cada arquivo real na pasta `public/<slug>/` do projeto de animação e registre a origem em `work/PROCEDENCIA.md` (de onde veio cada imagem, captura ou número). Se faltar algo que depende de login/app do criador, liste como pendência clara antes de começar.
+1. Liste os prints, capturas de tela, logos oficiais, dados ou vídeos reais necessários para as cenas.
+2. Reaproveite o que já existe na pasta do projeto ou na vault; salve o restante em `public/<slug>/` e registre a origem de cada item em `work/PROCEDENCIA.md`.
+3. Itens que exigem login ou gravação manual do criador viram pendência explícita antes de iniciar a construção.
 
-**Pronto:** todo dado, print e asset real localizado ou listado como pendência.
-
----
-
-## Passo 4 — Peça piloto (aprovar 1 antes de fazer todas!)
-
-**Nunca** produza o lote inteiro de animações de uma vez — se o criador não gostar do tamanho da fonte, da velocidade ou do contraste, você desperdiça 10× mais tempo e cota.
-
-1. Escolha **1 cena central** (o mecanismo principal ou a cena mais representativa do vídeo) para ser o **piloto**.
-2. Construa o piloto importando os tokens do **Design System da vault do criador**.
-3. Renderize uma prévia rápida com a voz real daquele trecho + gere quadros estáticos de início, meio e fim com `qa_quadros.py`.
-4. **Conferência antes de mostrar ao criador:**
-   - textos legíveis no celular (sem fonte microscópica);
-   - nada encostando ou cortado nas bordas;
-   - em **overlays**: fundo 100% transparente (canal alfa real) e posicionamento fora do rosto/olhos do apresentador;
-   - sincronia real entre a entrada dos elementos e o momento em que a palavra correspondente é dita.
-5. **Mostre o piloto ao criador** (se `aprovar_piloto: sim` no `perfil.md`) e feche o contrato curto de ajustes antes de partir para as demais cenas.
-
-**Pronto:** piloto aprovado pelo criador, servindo de referência direta para o restante do lote.
+**Pronto:** todo asset real disponível em `public/<slug>/` com procedência registrada (ou pendência clara listada). Atualize a 1ª linha de `NOTAS.md` para `estado: modo-2-passo-4`.
 
 ---
 
-## Passo 5 — Produzir o lote por partes + QA + Manifesto
+## Passo 4 — Preparar projeto e validar 1 peça piloto
 
-1. **Produza em grupos pequenos** (3 a 5 cenas por vez), mantendo variedade de `layout` e reutilizando os componentes base criados no piloto (para manter consistência e economizar tokens).
-2. **Renderize com canal alfa quando for overlay:**
-   - `tela-cheia`: MP4 H.264 (ou ProRes 422) na mesma taxa de quadros (`fps`) e resolução da timeline do vídeo longo.
-   - `overlay`: **ProRes 4444 (`.mov`, `yuva444p10le`)** ou **WebM VP9 com alfa** — nunca MP4 H.264 sem transparência, senão tapa o apresentador!
-3. **Rode QA em cada peça exportada:**
+Construa e aprove **1 única cena representativa** (o piloto) antes de produzir o restante do vídeo.
+
+### Setup e comandos concretos de Remotion
+
+- **Se ainda não existe projeto Remotion:** crie com `npx create-video@latest <pasta_remotion> --blank` (ou template mínimo TypeScript) e salve o caminho em `$PERFIL`.
+- **Tokens do criador:** centralize cores, tipografia e espaçamentos do Design System dele em `src/tokens.ts`.
+- **Stills rápidos de conferência (barato e instantâneo):**
+  ```bash
+  npx remotion still src/index.ts <CompId> work/qa/piloto-inicio.png --frame=15
+  npx remotion still src/index.ts <CompId> work/qa/piloto-meio.png --frame=<meio>
+  npx remotion still src/index.ts <CompId> work/qa/piloto-fim.png --frame=<fim>
+  ```
+- **Prévia rápida com a voz do trecho (para o criador aprovar ritmo e leitura):**
+  ```bash
+  npx remotion render src/index.ts <CompId> work/piloto-previa.mp4 \
+    --codec=h264 --scale=0.5 --crf=26
+  ```
+- **Conferência antes de mostrar:** texto legível em tela pequena, nada cortado nas bordas, sincronia entre animação e fala, e em overlays: fundo transparente fora do rosto/olhos.
+- **Mostre o piloto ao criador** (quando `aprovar_piloto: sim` em `$PERFIL`) e feche os ajustes antes do lote.
+
+**Pronto:** piloto aprovado pelo criador e tokens/componentes base estabilizados. Atualize a 1ª linha de `NOTAS.md` para `estado: modo-2-passo-5`.
+
+---
+
+## Passo 5 — Produzir o lote por partes, renderizar e gerar manifesto
+
+1. Construa o restante em **lotes curtos de 3 a 5 cenas**, reaproveitando os componentes do piloto e alternando layouts.
+2. **Comandos de render final (mesmo `fps` e resolução da timeline do vídeo longo):**
+   - **Tela cheia (`tela-cheia`):**
+     ```bash
+     npx remotion render src/index.ts <CompId> entrega/renders/<id>.mp4 \
+       --codec=h264 --crf=18 --color-space=bt709
+     ```
+   - **Overlay com transparência real (`overlay`) — escolha um dos dois:**
+     ```bash
+     # Opção A (recomendada para DaVinci Resolve / Premiere / Final Cut — ProRes 4444 com alfa):
+     npx remotion render src/index.ts <CompId> entrega/renders/<id>.mov \
+       --codec=prores --prores-profile=4444 --pixel-format=yuva444p10le --image-format=png
+
+     # Opção B (arquivo mais leve — WebM VP9 com canal alfa):
+     npx remotion render src/index.ts <CompId> entrega/renders/<id>.webm \
+       --codec=vp9 --pixel-format=yuva420p --image-format=png
+     ```
+3. **QA obrigatório por peça:**
    ```bash
-   python3 "$S/qa_quadros.py" "<arquivo_render>" --saida "work/qa/<id>" --exigir-alfa   # --exigir-alfa só para overlays!
+   python3 "$S/qa_quadros.py" "entrega/renders/<id>.mp4" --saida "work/qa/<id>"
+   # Para overlays, exija transparência real medida nos pixels:
+   python3 "$S/qa_quadros.py" "entrega/renders/<id>.mov" --saida "work/qa/<id>" --exigir-alfa
    ```
-   Abra `folha-qa.png` para conferir enquadramento, bordas, transparência e zero quadro preto.
-4. Gere `entrega/manifesto-apoios.json` (schema em [esquemas-e-scripts.md](esquemas-e-scripts.md#formato-do-manifesto-apoiosjson)) listando cada peça pronta com `id`, `arquivo`, `tipo`, `inicio`, `fim` e `fala_ancora` — é esse arquivo que o **Modo 3 (B-roll e Timeline)** lê para encaixar tudo no quadro certo.
+   Abra `folha-qa.png` e confirme legibilidade, enquadramento e zero quadro preto.
+4. Grave `entrega/manifesto-apoios.json` com `id`, `tipo`, `layout`, `duracao`, `fala_ancora` e o caminho real de cada `arquivo`.
 
-**Pronto:** todas as peças renderizadas, conferidas no QA e registradas em `entrega/manifesto-apoios.json`.
+**Pronto:** todas as cenas renderizadas, aprovadas no `qa_quadros.py` (com `--exigir-alfa` em todo overlay) e registradas em `entrega/manifesto-apoios.json`. Atualize a 1ª linha de `NOTAS.md` para `estado: modo-2-entregue`.

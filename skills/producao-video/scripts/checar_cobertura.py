@@ -18,8 +18,29 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from pathlib import Path
 from typing import Any
+
+
+def ler_defaults_perfil(perfil_path: Path | None) -> dict[str, float]:
+    defaults: dict[str, float] = {}
+    if not perfil_path or not perfil_path.is_file():
+        return defaults
+    txt = perfil_path.read_text(encoding="utf-8", errors="replace")
+    padroes = {
+        "abertura_min": r"1ª tela cheia após\s*`?([\d.,]+)\s*s?`?",
+        "vao_min": r"≥\s*`?([\d.,]+)\s*s?`?\s*de rosto",
+        "emenda_max": r"emenda colada\s*\(≤\s*`?([\d.,]+)\s*s?`?",
+    }
+    for chave, rx in padroes.items():
+        m = re.search(rx, txt, re.I)
+        if m:
+            try:
+                defaults[chave] = float(m.group(1).replace(",", "."))
+            except ValueError:
+                pass
+    return defaults
 
 
 def intervalos_uniao(intervalos: list[tuple[float, float]]) -> float:
@@ -151,19 +172,25 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Valida ritmo, vaos curtos e cobertura de cenas/apoios.")
     parser.add_argument("cenas", type=Path, help="Caminho do cenas.json ou manifesto-apoios.json")
     parser.add_argument("--duracao", type=float, required=True, help="Duracao total da timeline em segundos")
+    parser.add_argument("--perfil", type=Path, default=None, help="perfil.md opcional para carregar abertura-min e vao-min")
     parser.add_argument("--saida", type=Path, default=None, help="Arquivo JSON de relatorio")
-    parser.add_argument("--abertura-min", type=float, default=2.0, help="Minimo de rosto antes da 1a cheia (padrao: 2.0 s)")
-    parser.add_argument("--emenda-max", type=float, default=0.25, help="Vao maximo para considerar emenda colada (padrao: 0.25 s)")
-    parser.add_argument("--vao-min", type=float, default=5.0, help="Vao minimo de rosto entre cheias (padrao: 5.0 s)")
+    parser.add_argument("--abertura-min", type=float, default=None, help="Minimo de rosto antes da 1a cheia (padrao: perfil ou 2.0 s)")
+    parser.add_argument("--emenda-max", type=float, default=None, help="Vao maximo para emenda colada (padrao: perfil ou 0.25 s)")
+    parser.add_argument("--vao-min", type=float, default=None, help="Vao minimo de rosto entre cheias (padrao: perfil ou 5.0 s)")
     args = parser.parse_args()
+
+    cfg = ler_defaults_perfil(args.perfil)
+    abertura_min = args.abertura_min if args.abertura_min is not None else cfg.get("abertura_min", 2.0)
+    emenda_max = args.emenda_max if args.emenda_max is not None else cfg.get("emenda_max", 0.25)
+    vao_min = args.vao_min if args.vao_min is not None else cfg.get("vao_min", 5.0)
 
     dados = json.loads(args.cenas.read_text(encoding="utf-8"))
     rel = analisar_cobertura(
         dados,
         duracao_s=args.duracao,
-        abertura_min=args.abertura_min,
-        emenda_max=args.emenda_max,
-        vao_min=args.vao_min,
+        abertura_min=abertura_min,
+        emenda_max=emenda_max,
+        vao_min=vao_min,
     )
     if args.saida:
         args.saida.parent.mkdir(parents=True, exist_ok=True)

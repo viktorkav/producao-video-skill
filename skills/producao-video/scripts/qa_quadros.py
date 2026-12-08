@@ -1,7 +1,14 @@
 #!/usr/bin/env python3
-"""Extrai quadros criticos do video, detecta quadros pretos, checa alfa e monta folha-qa.png.
+"""Extrai quadros criticos do video, detecta quadros pretos, mede transparencia real e monta folha-qa.png.
 
 Usa apenas Python 3 padrao + `ffmpeg`/`ffprobe`.
+
+Checagem de transparencia (`--exigir-alfa`):
+- Reconhece tanto formatos com plano alfa no `pix_fmt` (`yuva*`, `rgba*`, etc.)
+  quanto WebM VP8/VP9 com `tags.alpha_mode=1`.
+- Extrai o canal alfa de quadros da peca (`alphaextract`) e mede a porcentagem
+  real de pixels transparentes (alfa < 250). Um arquivo RGBA/ProRes 4444 com
+  fundo 100% opaco e REPROVADO para impedir que um overlay tape o apresentador.
 
 Uso:
   python3 qa_quadros.py entrega/corte.mp4 --saida work/qa
@@ -26,7 +33,7 @@ def ffprobe_video(mp4: Path) -> dict[str, Any]:
         "-select_streams",
         "v:0",
         "-show_entries",
-        "stream=width,height,r_frame_rate,pix_fmt:format=duration",
+        "stream=width,height,r_frame_rate,pix_fmt,codec_name:stream_tags=alpha_mode:format=duration",
         "-of",
         "json",
         str(mp4),
@@ -34,14 +41,97 @@ def ffprobe_video(mp4: Path) -> dict[str, Any]:
     data = json.loads(subprocess.check_output(cmd, text=True))
     s = (data.get("streams") or [{}])[0]
     pix_fmt = str(s.get("pix_fmt") or "")
-    tem_alfa = bool(re.match(r"^(yuva|rgba|argb|abgr|bgra|gbrap|ya\d)", pix_fmt))
+    codec = str(s.get("codec_name") or "")
+    tags = s.get("tags") or {}
+    alpha_mode = str(tags.get("alpha_mode") or tags.get("ALPHA_MODE") or "").strip() == "1"
+    tem_canal_alfa = bool(re.match(r"^(yuva|rgba|argb|abgr|bgra|gbrap|ya\d)", pix_fmt)) or alpha_mode
     return {
         "width": int(s.get("width", 1920)),
         "height": int(s.get("height", 1080)),
         "fps": s.get("r_frame_rate", "30/1"),
+        "codec": codec,
         "pix_fmt": pix_fmt,
-        "tem_alfa": tem_alfa,
+        "alpha_mode": alpha_mode,
+        "tem_canal_alfa": tem_canal_alfa,
         "duration": float(data.get("format", {}).get("duration", 0.0)),
+    }
+
+
+def medir_transparencia(arquivo: Path, meta: dict[str, Any]) -> dict[str, Any]:
+    """Mede a transparencia real do canal alfa em ate 3 quadros (inicio, meio, fim)."""
+    if not meta["tem_canal_alfa"]:
+        return {
+            "alfa_ok": False,
+            "pct_transparente": 0.0,
+            "min_alfa": 255,
+            "motivo": f"arquivo sem canal alfa (pix_fmt={meta['pix_fmt']}, alpha_mode={meta['alpha_mode']})",
+        }
+
+    dur = max(0.1, meta["duration"])
+    pontos = [round(dur * p, 3) for p in (0.2, 0.5, 0.8)]
+    dec_args: list[str] = []
+    if meta["codec"] == "vp9":
+        dec_args = ["-c:v", "libvpx-vp9"]
+    elif meta["codec"] == "vp8":
+        dec_args = ["-c:v", "libvpx"]
+
+    total_pixels = 0
+    transparentes = 0
+    min_alfa = 255
+
+    for t in pontos:
+        cmd = [
+            "ffmpeg",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            *dec_args,
+            "-ss",
+            f"{t:.3f}",
+            "-i",
+            str(arquivo),
+            "-frames:v",
+            "1",
+            "-vf",
+            "format=rgba,alphaextract,scale=160:-2",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "gray",
+            "-",
+        ]
+        try:
+            raw = subprocess.check_output(cmd)
+        except subprocess.CalledProcessError:
+            continue
+        if not raw:
+            continue
+        total_pixels += len(raw)
+        min_alfa = min(min_alfa, min(raw))
+        transparentes += sum(1 for b in raw if b < 250)
+
+    if total_pixels == 0:
+        return {
+            "alfa_ok": False,
+            "pct_transparente": 0.0,
+            "min_alfa": 255,
+            "motivo": "nao foi possivel decodificar o plano alfa",
+        }
+
+    pct = round(100.0 * transparentes / total_pixels, 2)
+    if pct < 1.0:
+        return {
+            "alfa_ok": False,
+            "pct_transparente": pct,
+            "min_alfa": min_alfa,
+            "motivo": "canal alfa existe mas esta 100% opaco (overlay cobriria o apresentador)",
+        }
+
+    return {
+        "alfa_ok": True,
+        "pct_transparente": pct,
+        "min_alfa": min_alfa,
+        "motivo": "transparencia real confirmada",
     }
 
 
@@ -189,13 +279,18 @@ def extrair_qa(
         lista_txt.unlink(missing_ok=True)
 
     pretos = [] if exigir_alfa else detectar_pretos(mp4)
-    alfa_ok = (not exigir_alfa) or meta["tem_alfa"]
+    med_alfa = medir_transparencia(mp4, meta) if exigir_alfa else None
+    alfa_ok = True if not exigir_alfa else bool(med_alfa and med_alfa["alfa_ok"])
+
     resumo = {
         "arquivo": str(mp4),
         "dimensoes": f"{meta['width']}x{meta['height']}",
+        "codec": meta["codec"],
         "pix_fmt": meta["pix_fmt"],
-        "tem_alfa": meta["tem_alfa"],
+        "alpha_mode": meta["alpha_mode"],
+        "tem_canal_alfa": meta["tem_canal_alfa"],
         "alfa_ok": alfa_ok,
+        "transparencia": med_alfa,
         "vertical": vertical,
         "duracao_s": round(duracao, 2),
         "zonas_desenhadas": bool(vertical and zonas),
@@ -208,12 +303,12 @@ def extrair_qa(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Gera folha-qa.png, detecta pretos e checa canal alfa.")
+    parser = argparse.ArgumentParser(description="Gera folha-qa.png, detecta pretos e mede transparencia real.")
     parser.add_argument("mp4", type=Path, help="Video ou overlay para conferencia")
     parser.add_argument("--plano", type=Path, default=None, help="plano.json opcional para mirar emendas e destaques")
     parser.add_argument("--saida", type=Path, required=True, help="Pasta de saida do QA")
     parser.add_argument("--zonas", action="store_true", help="Desenha zonas seguras de Reels/Shorts/TikTok em videos 9:16")
-    parser.add_argument("--exigir-alfa", action="store_true", help="Reprova se o arquivo nao tiver canal alfa (overlays)")
+    parser.add_argument("--exigir-alfa", action="store_true", help="Reprova se nao houver transparencia real (overlays)")
     args = parser.parse_args()
 
     plano = json.loads(args.plano.read_text(encoding="utf-8")) if args.plano and args.plano.exists() else None

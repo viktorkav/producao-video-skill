@@ -1,18 +1,22 @@
 # Esquemas de dados, scripts e protocolo de segurança
 
-Referência técnica compartilhada pelos 4 modos. Todos os scripts em `$SKILL_DIR/scripts/` usam **apenas Python 3 padrão + `ffmpeg`/`ffprobe`** (zero dependência externa obrigatória).
+Fonte única de referência técnica compartilhada pelos 4 modos. Todos os scripts em `$SKILL_DIR/scripts/` usam **apenas Python 3 padrão + `ffmpeg`/`ffprobe`**.
 
 ---
 
-## Formatos de transcrição aceitos (`kit/transcricao.json`)
+## Formatos de transcrição (`kit/transcricao.json`)
 
-Os scripts (`tentativas.py` e `montar.py`) aceitam automaticamente:
+`tentativas.py`, `montar.py` e `projetar_apoios.py` aceitam automaticamente:
 1. **Whisper / mlx-whisper / faster-whisper JSON** (`{"segments": [{"start": ..., "end": ..., "text": ..., "words": [{"word": ..., "start": ..., "end": ...}]}]}`).
 2. **Lista direta de palavras** (`{"palavras": [{"t": ..., "i": ..., "f": ...}]}` ou `[{"word": ..., "start": ..., "end": ...}]`).
-3. **Arquivo `.srt` exportado do editor** (DaVinci Resolve, Premiere, CapCut) — tempos por palavra são estimados proporcionalmente quando não há JSON por palavra.
+3. **Arquivo `.srt` exportado do editor** (tempos por palavra estimados proporcionalmente quando não há JSON por palavra).
 
-### Comandos rápidos de transcrição local
+### Comandos de transcrição local
 
+- **Extrair áudio base (16 kHz mono):**
+  ```bash
+  ffmpeg -hide_banner -y -i "<fonte>" -map 0:a:0 -ac 1 -ar 16000 kit/audio16k.wav
+  ```
 - **macOS Apple Silicon (`mlx-whisper`):**
   ```bash
   uvx --from mlx-whisper mlx_whisper kit/audio16k.wav \
@@ -28,9 +32,15 @@ Os scripts (`tentativas.py` e `montar.py`) aceitam automaticamente:
 
 ---
 
-## Formato do `work/plano.json`
+## Padrões de ritmo e cobertura
 
-Usado pela **Decupagem (Modo 1)**, **B-roll/Timeline (Modo 3)** e **Cortes Sociais (Modo 4)**:
+Valores padrão lidos de `$PERFIL` (quando `--perfil "$PERFIL"` é passado aos scripts) e ajustáveis pelo criador:
+- **Bordas (`bordas.py`):** respiro `0.08 s`, silêncio máximo `0.35 s`, deslocamento máximo de extensão `0.18 s` (impede engolir a palavra seguinte).
+- **Ritmo visual (`checar_cobertura.py`):** 1ª tela cheia após `2.0 s` de rosto; entre duas telas cheias, emenda colada (`≤ 0.25 s`) ou `≥ 5.0 s` de rosto (overlays contam como rosto); sem sobreposição, sem bloco proibido e aviso quando duas cenas vizinhas repetem o mesmo `layout`.
+
+---
+
+## Formato do `work/plano.json`
 
 ```json
 {
@@ -45,21 +55,13 @@ Usado pela **Decupagem (Modo 1)**, **B-roll/Timeline (Modo 3)** e **Cortes Socia
       "fim": 16.85,
       "titulo": "Abertura",
       "fala": "Transcrição esperada desse trecho."
-    },
-    {
-      "id": "T02",
-      "funcao": "PROVA",
-      "inicio": 84.10,
-      "fim": 118.50,
-      "titulo": "Demonstração principal",
-      "fala": "Transcrição esperada desse trecho."
     }
   ],
   "destaques": [
     {
-      "trecho_id": "T02",
-      "fonte_s": 96.40,
-      "duracao_s": 3.0,
+      "trecho_id": "T01",
+      "fonte_s": 14.20,
+      "duracao_s": 2.5,
       "tipo": "numero",
       "texto": "3x mais rápido",
       "motivo": "Número central que comprova a tese."
@@ -77,9 +79,7 @@ Usado pela **Decupagem (Modo 1)**, **B-roll/Timeline (Modo 3)** e **Cortes Socia
 
 ---
 
-## Formato do `work/cenas.json` e `entrega/manifesto-apoios.json`
-
-Usado pelo **Animar (Modo 2)**, `checar_cobertura.py` e **B-roll/Timeline (Modo 3)**:
+## Formato do `cenas.json` e `manifesto-apoios.json`
 
 ```json
 {
@@ -96,9 +96,10 @@ Usado pelo **Animar (Modo 2)**, `checar_cobertura.py` e **B-roll/Timeline (Modo 
       "layout": "comparacao",
       "inicio": 4.2,
       "fim": 12.8,
+      "duracao": 8.6,
       "fala_ancora": "quando a gente compara os dois resultados",
       "o_que_prova": "Mostra lado a lado o tempo antes e depois.",
-      "arquivo": "renders/C01-comparacao.mp4"
+      "arquivo": "entrega/renders/C01-comparacao.mp4"
     },
     {
       "id": "C02",
@@ -106,9 +107,10 @@ Usado pelo **Animar (Modo 2)**, `checar_cobertura.py` e **B-roll/Timeline (Modo 
       "layout": "destaque-numero",
       "inicio": 19.0,
       "fim": 22.5,
+      "duracao": 3.5,
       "fala_ancora": "isso reduziu quarenta por cento do tempo",
       "o_que_prova": "Reforça o número principal sem cobrir o rosto.",
-      "arquivo": "renders/C02-numero.mov"
+      "arquivo": "entrega/renders/C02-numero.mov"
     }
   ]
 }
@@ -116,24 +118,24 @@ Usado pelo **Animar (Modo 2)**, `checar_cobertura.py` e **B-roll/Timeline (Modo 
 
 ---
 
-## Resumo dos scripts em `$SKILL_DIR/scripts/`
+## Mapa dos 7 scripts em `$SKILL_DIR/scripts/`
 
-| Script | Para que serve | Modos |
+| Script | Função | Modos |
 |---|---|---|
-| `tentativas.py` | Detecta frases repetidas e retomadas na gravação bruta (última tentativa completa vence) | 1 |
-| `bordas.py` | Mede RMS 20 ms na forma de onda, corrige cabeça/cauda cortada e gera `lista-escuta.md` | 1, 4 |
-| `checar_cobertura.py` | Valida ritmo de animações/B-roll: 1ª cheia após 2 s, vãos curtos (`0,3–4,9 s`), sobreposição, layout repetido e blocos proibidos | 2, 3 |
-| `montar.py` | Gera MP4 (`16x9`, `9x16-crop`, `9x16-enquadrado`) com micro-fades, `-14 LUFS` e `legenda.srt` inteligente | 1, 4 |
-| `exportar_edl.py` | Exporta FCPXML 1.9 (com suporte multi-faixa V1 + V3/V4 de apoios!) e EDL CMX 3600 | 1, 3, 4 |
-| `qa_quadros.py` | Monta `folha-qa.png` nos pontos críticos, detecta quadros pretos, desenha zonas seguras 9:16 e confere canal alfa de overlays (`--exigir-alfa`) | 2, 3, 4 |
+| `tentativas.py` | Detecta retomadas (4+ palavras repetidas em 75 s) marcando a última como recomendada | 1 |
+| `bordas.py` | Mede RMS 20 ms, corrige bordas dentro de `--deslocamento-max` e gera `lista-escuta.md` | 1, 4 |
+| `checar_cobertura.py` | Valida ritmo, vãos curtos, layouts vizinhos e blocos proibidos (lê `--perfil`) | 2, 3 |
+| `projetar_apoios.py` | Lê timeline viva (`.fcpxml` + transcrição, ou `.srt`), casa cada `fala_ancora` e gera `plano-apoios.json` + `plano-vivo.json` | 3 |
+| `montar.py` | Monta MP4 (`16x9`, `9x16-crop`, `9x16-enquadrado`) com micro-fades, `-14 LUFS` e `.srt` inteligente | 1, 4 |
+| `exportar_edl.py` | Exporta FCPXML 1.9 válido (multi-faixa V1+V3+V4, falha se faltar apoio) e EDL CMX 3600 (com Drop-Frame exato em 29,97) | 1, 3, 4 |
+| `qa_quadros.py` | Gera `folha-qa.png`, detecta pretos, desenha zonas 9:16 e mede transparência real (ProRes 4444 / RGBA / WebM VP9 `alpha_mode=1`) | 2, 3, 4 |
 
 ---
 
 ## Protocolo DaVinci Resolve (e outros editores)
 
-Quando o criador usa DaVinci Resolve (manual ou via automação/MCP):
-1. **Checkpoint antes de mutar:** sempre exporte um backup `.drp` antes da primeira alteração num projeto aberto.
-2. **Nunca salve/opere em `"Untitled Project"`** (pode travar modais internos ou a API do Resolve); trabalhe sempre num projeto nomeado.
-3. **Timeline própria:** para cortes sociais ou novos ensaios, importe numa timeline separada (`Corte - <slug>`) sem sobrescrever a timeline principal do vídeo longo.
-4. **Mídia regravada:** ao substituir um render corrigido, salve com caminho/versão nova (`v2`) em vez de sobrescrever o mesmo arquivo enquanto o editor está aberto (muitos editores mantêm cache do caminho antigo).
-5. **Preservar trabalho manual:** em revisões, respeite cor, mixagem de áudio, música e trims manuais já feitos pelo criador.
+1. **Backup antes de mutar:** exporte um `.drp` antes da primeira edição num projeto aberto.
+2. **Projeto nomeado:** trabalhe sempre num projeto salvo com nome (evite `"Untitled Project"`).
+3. **Timeline própria:** importe ensaios ou cortes sociais numa timeline separada (`Corte - <slug>`).
+4. **Mídia regravada:** salve renders revisados com versão nova (`v2`) em vez de sobrescrever o mesmo arquivo enquanto o editor está aberto.
+5. **Ajustes manuais preservados:** em revisões, releia a timeline viva (`.fcpxml`) antes de reprojetar apoios.

@@ -1,84 +1,76 @@
 # Modo 1 — Decupagem de vídeo longo
 
-Transforma uma gravação bruta (com erros de fala, repetições, pausas de prompter e silêncios mortos) num **esqueleto limpo e natural da timeline**, com bordas conferidas na forma de onda e **lista de escuta** das emendas arriscadas.
+Transforma uma gravação bruta (com erros de fala, frases repetidas e pausas mortas) num **esqueleto limpo da timeline**, com bordas medidas na forma de onda e **lista de escuta** das emendas arriscadas.
 
 ---
 
 ## Passo 1 — Ingestão, backup e transcrição
 
-1. Leia `$SKILL_DIR/perfil.md` e confirme o arquivo de gravação (e o roteiro na vault, se existir — o roteiro orienta a intenção e a grafia, mas **a gravação determina o que foi realmente dito**).
-2. **Guarda de segurança:** arquivo original é somente leitura. Se for mexer em um projeto existente do DaVinci Resolve, siga o protocolo de checkpoint em [esquemas-e-scripts.md](esquemas-e-scripts.md#protocolo-davinci-resolve).
-3. Extraia o áudio 16 kHz mono e gere/importe a transcrição **por palavra** em `kit/transcricao.json` (se já existir transcrição da mesma fonte, reaproveite):
-   ```bash
-   ffmpeg -hide_banner -y -i "<fonte>" -map 0:a:0 -ac 1 -ar 16000 kit/audio16k.wav
-   ```
+1. Leia `$PERFIL` e confirme a mídia bruta (somente leitura) e o roteiro opcional na vault (o roteiro guia intenção e grafia; **a gravação determina o que foi falado**).
+2. Em projeto aberto do DaVinci Resolve, siga o protocolo de backup em [esquemas-e-scripts.md](esquemas-e-scripts.md#protocolo-davinci-resolve).
+3. Extraia áudio 16 kHz mono e gere/importe `kit/transcricao.json` conforme [esquemas-e-scripts.md](esquemas-e-scripts.md#formatos-de-transcrição) (reaproveite transcrição já existente da mesma fonte).
 
-**Pronto:** `kit/transcricao.json` cobre toda a gravação sem buracos nem alucinações óbvias.
+**Pronto:** `kit/transcricao.json` cobre a fala inteira sem buracos nem alucinações óbvias. Atualize a 1ª linha de `NOTAS.md` para `estado: modo-1-passo-2`.
 
 ---
 
-## Passo 2 — Detectar retomadas e escolher as falas
+## Passo 2 — Detectar retomadas e montar o plano
 
-Rode o detector de frases repetidas/retomadas antes de escolher os trechos manualmente:
+1. Rode o detector de frases repetidas:
+   ```bash
+   python3 "$S/tentativas.py" kit/transcricao.json --saida work/tentativas.json
+   ```
+   *(Lembrete: `tentativas.py` detecta repetições de 4+ palavras iguais dentro de 75 s; retomadas parafraseadas ou distantes entram na leitura editorial das fatias.)*
+2. Em gravações acima de 15 min, processe a transcrição em fatias de ~5 minutos para manter precisão.
+3. Resolva cada grupo de `work/tentativas.json` e monte `work/plano.json` ([schema](esquemas-e-scripts.md#formato-do-planojson)):
+   - **Última tentativa completa vence:** escolha uma anterior apenas se a última tiver erro demonstrável (palavra trocada, tropeço audível, frase incompleta).
+   - **Preserve sentido exato:** mantenha afirmação/negação, sujeito, números, condições e qualificadores (`"talvez"`, `"nos meus testes"`).
+   - **Mantenha bons improvisos e pausas expressivas:** corte preparações (`"tá, vamos lá"`), esperas de prompter, abandonos e duplicatas, conservando o ritmo natural da pessoa.
 
-```bash
-python3 "$S/tentativas.py" kit/transcricao.json --saida work/tentativas.json
-```
-
-Resolva **todos os grupos** de `work/tentativas.json` seguindo estas regras de edição limpa:
-
-1. **A última tentativa completa vence.** Só escolha uma tentativa anterior se a última tiver erro demonstrável (palavra trocada, tropeço audível, frase incompleta).
-2. **Preserve o sentido exato:** nunca corte afirmação/negação (`"não"`), sujeito, números, condições (`"só se..."`) ou grau de certeza (`"talvez"`, `"nos meus testes"`).
-3. **Improviso bom fica:** exemplos, esclarecimentos ou humor espontâneo que melhoram o argumento entram. Espera de prompter, preparação (`"tá, vamos lá"`, `"de novo"`), abandono de frase e duplicata saem.
-4. **Pausas expressivas ficam:** não esmague todas as respirações a ponto de parecer robô; remova silêncios mortos longos, mas mantenha o ritmo humano da fala.
-5. **Trabalhe por partes em gravações longas (> 15 min):** divida a transcrição em blocos de ~5 minutos para não perder contexto nem pular retomadas.
-
-Monte `work/plano.json` (schema em [esquemas-e-scripts.md](esquemas-e-scripts.md#formato-do-planojson)) com um trecho por take mantido na ordem do vídeo, preenchendo `funcao` (`GANCHO`, `CONTEXTO`, `DESENVOLVIMENTO`, `PROVA`, `CONCLUSAO`) e `fala`.
-
-**Pronto:** toda intenção do roteiro (ou da gravação) tem trecho escolhido, todo grupo de `tentativas.json` foi resolvido e zero retomada duplicada ficou no plano.
+**Pronto:** todos os grupos de `tentativas.json` resolvidos e `work/plano.json` cobre o vídeo em ordem sem retomada duplicada. Atualize a 1ª linha de `NOTAS.md` para `estado: modo-1-passo-3`.
 
 ---
 
 ## Passo 3 — Portão de bordas pela forma de onda
 
-O tempo de palavra do Whisper só aproxima a borda; quem põe o corte no lugar exato é o áudio real:
+Ajuste as bordas sobre o áudio real usando os parâmetros do perfil do criador:
 
 ```bash
-python3 "$S/bordas.py" work/plano.json --midia "<fonte>" --corrigir \
+python3 "$S/bordas.py" work/plano.json --midia "<fonte>" --perfil "$PERFIL" --corrigir \
   --saida work/bordas.json --lista work/lista-escuta.md
 ```
 
-- Corrige automaticamente **cabeça cortada**, **cauda/sílaba final engolida** e **silêncio excessivo** nas bordas, deixando respiro natural (padrão `0,08 s`).
-- Rode novamente sem `--corrigir` para confirmar `reprovadas_alto_risco: 0`.
-- Emenda em que o apresentador retomou falando colado (sem silêncio de nenhum lado) fica marcada como `ALTO` na `work/lista-escuta.md` com o timecode da timeline para conferência rápida de ouvido.
+- O limite `--deslocamento-max` (padrão `0.18 s`, ou o configurado em `$PERFIL`) corrige sílabas finais/iniciais cortadas sem esticar o corte a ponto de engolir a palavra vizinha.
+- Bordas sem silêncio limpo dentro desse limite permanecem intactas e sobem como `ALTO` na `work/lista-escuta.md`; bordas estendidas `>= 0.08 s` entram como `MEDIO` para conferência rápida.
+- Rode novamente sem `--corrigir` para confirmar que só restam `ALTO` nos casos reais de fala colada.
 
-**Pronto:** `work/bordas.json` limpo e `work/lista-escuta.md` pronta.
+**Pronto:** `work/bordas.json` conferido e `work/lista-escuta.md` gerada com os timecodes da timeline. Atualize a 1ª linha de `NOTAS.md` para `estado: modo-1-passo-4`.
 
 ---
 
-## Passo 4 — Exportar timeline e/ou prévia + checar sobras
+## Passo 4 — Exportar timeline e/ou prévia + conferir sobras
 
-Conforme `perfil.md`:
-- **Timeline editável (recomendado para vídeo longo):**
+Conforme `$PERFIL`:
+- **Timeline editável (preferir `.fcpxml` em material `29.97` / `23.976`):**
   ```bash
   python3 "$S/exportar_edl.py" work/plano.json --midia "<fonte>" --saida entrega
   ```
-  Entrega `entrega/<slug>.fcpxml` e `entrega/<slug>.edl` prontos para importar no DaVinci Resolve, Premiere ou Final Cut mantendo a gravação original sem perda de qualidade e com marcadores por seção.
-- **Prévia MP4 + legenda (se configurado ou pedido):**
+- **Prévia MP4 + `.srt` (quando configurado ou pedido):**
   ```bash
   python3 "$S/montar.py" work/plano.json --midia "<fonte>" \
     --transcricao kit/transcricao.json --saida entrega --formato 16x9
   ```
-- **Checagem final anti-sobra:** releia a concatenação das falas em `work/plano.json` (ou rode `tentativas.py` sobre o `.srt` gerado em `entrega/legenda.srt`) para garantir que **nenhuma frase repetida escapou** na montagem final.
+- **Checagem anti-sobra:** rode `tentativas.py` sobre `entrega/legenda.srt` (se gerada) ou releia a concatenação de `fala` em `work/plano.json` para confirmar que zero frase repetida sobrou.
+
+**Pronto:** arquivos de entrega gerados e checagem anti-sobra limpa. Atualize a 1ª linha de `NOTAS.md` para `estado: modo-1-passo-5`.
 
 ---
 
 ## Passo 5 — Entregar para escuta
 
-Entregue em `entrega/ENTREGA.md` e no chat:
-- duração da gravação bruta → duração final decupada;
-- arquivos gerados (`.fcpxml`, `.edl`, e prévia/legenda se houver);
-- improvisos preservados e quaisquer dúvidas de sentido que precisem decisão do criador;
-- **`work/lista-escuta.md`** destacando apenas as emendas de risco `ALTO`/`MÉDIO` com timecode exato.
+Grave `entrega/ENTREGA.md` e entregue no chat:
+- duração bruta → duração decupada e caminhos dos arquivos;
+- improvisos preservados e dúvidas que pedem decisão do criador;
+- **`work/lista-escuta.md`** destacando só os itens `ALTO` e `MEDIO` com timecode.
 
-> **Próximo passo natural:** depois que o criador der uma passada de ouvido rápida e fizer os ajustes finos dele na timeline, o vídeo está pronto para o **Modo 2 (Animar)** e o **Modo 3 (B-roll e Timeline)**.
+**Pronto:** entrega enviada e 1ª linha de `NOTAS.md` marcada como `estado: modo-1-entregue`.

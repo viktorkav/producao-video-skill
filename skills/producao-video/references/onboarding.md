@@ -1,104 +1,124 @@
 # Onboarding de primeira execução (estilo `grill-me`)
 
-Execute este guia **somente quando `$SKILL_DIR/perfil.md` não existir** (ou quando o criador pedir para recalibrar).
+Execute este guia quando `$PERFIL` (`~/.config/producao-video/perfil.md`) ainda não existir, ou quando o criador pedir para recalibrar.
 
-**Objetivo:** plugar a skill na **vault**, no **Design System** e no jeito de trabalhar do criador antes de editar o primeiro vídeo, em português simples e sem exigir conhecimento técnico de IA.
+**Objetivo:** coletar só o necessário em português simples, adaptando o tamanho da entrevista ao que o criador pediu agora.
 
 ## Regras da entrevista
 
-1. **Diagnóstico silencioso primeiro.** Antes da Rodada 1, rode um check rápido na máquina para não perguntar o óbvio:
-   ```bash
-   uname -s -m
-   command -v python3 ffmpeg ffprobe node npm mlx_whisper whisper faster-whisper 2>/dev/null || true
-   ffmpeg -hide_banner -encoders 2>/dev/null | grep -E "videotoolbox|nvenc|amf|qsv" | head -n 6 || true
-   ```
-   - Se `python3` ou `ffmpeg` estiver faltando, avise de forma tranquila e ajude a instalar antes de continuar.
-   - Se o criador quiser usar animações com Remotion, confira também `node` / `npm` quando chegar nessa pergunta.
-2. **Uma rodada por turno — espere a resposta.** Nunca pule rodadas nem comece a processar vídeo antes de fechar as decisões da rodada atual.
-3. **Perguntas numeradas com `(Recomendado)`.** Deixe claro que o criador pode responder só **`sim`** para aceitar as recomendadas da rodada, ou alterar só o número que quiser (ex.: `"sim, mas na 1 minha vault fica em ~/Documents/MinhaVault"`).
-4. **Use a ferramenta de perguntas interativas** se a sessão oferecer (`AskUserQuestion`, `ask_question`, `request_user_input`); senão, envie em texto limpo e numerado.
+1. **Diagnóstico silencioso primeiro:** verifique o ambiente antes de perguntar qualquer coisa técnica:
+   - macOS / Linux: `uname -s -m` · `command -v python3 ffmpeg ffprobe node npm mlx_whisper whisper faster-whisper`
+   - Windows (PowerShell): `py --version` ou `python --version` · `Get-Command ffmpeg, ffprobe, node, whisper -ErrorAction SilentlyContinue`
+   - Se `python` ou `ffmpeg` estiver faltando, ajude a instalar antes de continuar.
+2. **Uma rodada por turno — espere a resposta** antes de seguir.
+3. **Perguntas numeradas com `(Recomendado)` em primeiro**, avisando que responder só **`sim`** aceita tudo daquela rodada (ou ele muda só o número que quiser).
+4. **Use a ferramenta de perguntas interativas** se a sessão tiver (`AskUserQuestion`, `ask_question`, `request_user_input`); sem ferramenta, mande em texto limpo numerado.
 
 ---
 
-## Rodada 1 — Sua vault, seu Design System e o que você quer automatizar
+## Escolha do caminho (curto ou completo)
 
-Abra dando boas-vindas em 2 linhas simples (com o resumo de 1 linha do que você detectou na máquina) e faça a Rodada 1:
-
-1. **Onde fica a sua vault (Obsidian / pasta de notas) e o arquivo/pasta do seu Design System?**
-   - Me passe o caminho da sua vault e onde está seu Design System (cores, fontes, regras visuais). Assim toda animação, legenda e peça visual vai seguir **a identidade do seu canal**, sem eu inventar nada fora do seu estilo.
-   - *(Se não souber o caminho exato, pode dizer o nome da pasta que eu procuro pra você.)*
-
-2. **Quais etapas você quer usar nesta skill?** *(pode escolher todas ou só algumas)*
-   - **(Recomendado)** **Fluxo completo (todos os 4 modos):** 1) Decupar vídeo longo · 2) Criar animações com meu Design System · 3) Encaixar B-roll/animações na timeline · 4) Fazer cortes sociais resumidos
-   - Só **Decupagem + B-roll/Animações** de vídeo longo
-   - Só **Cortes sociais resumidos** (Reels / Shorts / TikTok / X)
-
-3. **Qual editor de vídeo você usa hoje e onde prefere salvar os projetos de trabalho da skill?**
-   - **(Recomendado)** **DaVinci Resolve** (receber timeline editável `.fcpxml`/`.edl` + prévia MP4 quando fizer sentido), salvando os trabalhos em `~/Videos/producao-video` (ou `~/Movies/producao-video` no Mac)
-   - **Premiere Pro / Final Cut / CapCut** (timeline editável `.fcpxml`/`.edl` + MP4)
-   - **Só vídeo montado via FFmpeg** (sem editor externo)
-
-4. **O que NUNCA pode entrar automaticamente nos seus cortes (ou levar animação em cima)?**
-   - **(Recomendado)** Patrocínio/publi, cupom/link, pedido de inscrição/like/sininho, vinheta e encerramento
-   - Só patrocínio e vinheta (CTA no final pode)
-   - Outro (me diga o que prefere excluir)
+- **Caminho A — Configuração rápida (1 rodada, 4 perguntas):** use quando o criador já chegou com uma tarefa direta (ex.: *"decupe esta gravação"* ou *"faz um corte resumido deste vídeo"*). Pergunte só o essencial abaixo, grave `$PERFIL` e vá direto ao vídeo! Vault, Design System e preferências do Modo 2 ficam para a primeira vez que ele pedir animações ou visual customizado.
+- **Caminho B — Configuração completa (3 rodadas):** use quando o criador pediu para configurar a skill toda logo na instalação.
 
 ---
 
-## Rodada 2 — Decupagem, Animações e B-roll (vídeos longos)
+## Caminho A — Configuração rápida (1 rodada)
 
-*(Se o criador escolheu "Só Cortes sociais" na pergunta 2, pule direto para a Rodada 3!)*
+Mostre em 1 linha o que foi detectado na máquina e faça estas 4 perguntas:
 
-5. **Na decupagem de gravação bruta (Modo 1), como você grava normalmente?**
-   - **(Recomendado)** Gravação corrida com erros/repetições (quando erro uma frase, regravo ela inteira — então a **última tentativa completa vence**), mantendo pausas naturais e bons improvisos
-   - Gravação lendo roteiro palavra por palavra (quero fidelidade máxima ao roteiro salvo na vault)
-   - Gravação mais solta / estilo conversa ou live (sem roteiro fixo)
-
-6. **Nas animações (Modo 2), qual ferramenta/formato você prefere usar?**
-   - **(Recomendado)** **Remotion** (animações em código React/TypeScript exportadas em MP4/ProRes com transparência), sempre validando **1 peça piloto** comigo antes de gerar o resto do vídeo
-   - Animações leves em HTML/CSS ou gráficos estáticos + movimento simples via FFmpeg
-   - Ainda não escolhi / quero que você me guie no piloto
-
-7. **Como vamos transcrever a fala com o tempo exato de cada palavra?** *(mostre como recomendada a melhor opção detectada na máquina dele)*
+1. **Como vamos gerar a transcrição com o tempo exato de cada palavra?** *(recomende a melhor opção disponível na máquina)*
    - **(Recomendado no Mac Apple Silicon)** `mlx-whisper` local (rápido, grátis e offline)
-   - **(Recomendado em Windows/Linux)** `faster-whisper` ou `whisper` local
-   - Importar `.srt` ou `.json` exportado pelo meu editor (DaVinci Resolve / Premiere / CapCut)
+   - **(Recomendado no Windows/Linux)** `faster-whisper` ou `whisper` local
+   - Vou mandar o `.srt` ou `.json` exportado pelo meu editor (DaVinci Resolve / Premiere / CapCut)
+
+2. **Como você prefere receber o resultado?**
+   - **(Recomendado)** Timeline editável (`.fcpxml` / `.edl` para abrir no DaVinci Resolve / Premiere mantendo a qualidade original) **+ prévia MP4 com legenda `.srt`**
+   - Só vídeo montado pronto (`MP4` + `.srt`)
+   - Só timeline editável (`.fcpxml` / `.edl`)
+
+3. **Quais exclusões e duração valem para o seu canal?**
+   - **(Recomendado)** Fora patrocínio, cupom/link, CTA de inscrição e vinheta; para cortes sociais, alvo de **60–90 s** (teto 1:45) focado em **1 ideia fechada** e **aprovar o texto corrido antes de montar**
+   - Quero outra faixa de duração ou outras exclusões (me diga quais)
+
+4. **Onde você prefere salvar as pastas de trabalho e onde fica sua vault (se tiver)?**
+   - **(Recomendado)** Trabalhos em `~/Movies/producao-video` *(ou `~/Videos/producao-video` no Windows/Linux)*; **ainda não vou conectar vault/Design System agora** (configuro depois se precisar)
+   - Já tenho vault/Design System (me passe o caminho da pasta ou o nome dela)
+
+*(Gravou `$PERFIL` → siga imediatamente para o modo que o criador pediu!)*
 
 ---
 
-## Rodada 3 — Cortes sociais, destaques e pontos de aprovação
+## Caminho B — Configuração completa (3 rodadas)
 
-8. **Para cortes sociais/resumos (Modo 4), qual duração ideal e estilo funcionam melhor pra você?**
-   - **(Recomendado)** **60 s a 90 s** (teto duro de 1:45), escolhendo **1 única ideia/história fechada** por corte (evita corte de 2:40 perdido e frases abertas)
-   - Bem curto: **35 s a 60 s**, foco total em 1 gancho + 1 conclusão
-   - Mais denso: **90 s a 130 s** (bom para X / Reels explicativo)
+### Rodada 1 — Seu setup, transcrição e vault
 
-9. **Qual formato visual e regra de destaques você quer nos cortes sociais?**
-   - **(Recomendado)** Vertical `9:16` (vídeo `16:9` enquadrado inteiro ou crop no rosto conforme a cena) + **orçamento ultra-seletivo de 2 a 4 destaques** no corte todo (só número-chave, prova visual ou conclusão)
-   - Horizontal `16:9` limpo + `.srt` (eu enquadro no editor depois)
-   - Vertical `9:16` tela cheia (crop no apresentador) sem texto extra além da legenda
+Mostre em 1 linha o que foi detectado na máquina e pergunte:
 
-10. **Onde você quer pausar para dar "ok" antes de gastar tempo com render?**
-    - **(Recomendado)** **Aprovar barato antes de renderizar:**
-      - em **Cortes Sociais**: aprovar o texto corrido do corte + destaques antes de montar;
-      - em **Animações**: aprovar **1 peça piloto** antes de animar o vídeo todo;
-      - em **Decupagem / B-roll**: receber a **lista de escuta** (só cortes arriscados) e a **folha de QA visual**.
-    - **Mais autônomo:** montar a 1ª versão direto e só parar na entrega final com lista de escuta e folha de QA.
+1. **Você tem uma vault (Obsidian / pasta de notas) com Design System?**
+   - **(Recomendado se tiver)** Sim — me diga o caminho da vault e onde está seu Design System (cores, fontes e regras visuais), para toda animação seguir a identidade do seu canal
+   - **Não tenho vault / Design System ainda** — seguir com visual limpo básico e perguntar antes de criar qualquer peça visual
+
+2. **Quais modos você pretende usar?**
+   - **(Recomendado)** **Todos os 4 modos:** Decupagem · Animações · B-roll/Timeline · Cortes sociais
+   - Só Decupagem + B-roll/Animações (vídeo longo)
+   - Só Cortes sociais resumidos (Reels / Shorts / TikTok / X)
+
+3. **Qual editor de vídeo você usa e como quer receber os arquivos?**
+   - **(Recomendado)** **DaVinci Resolve / Premiere / Final Cut** — timeline editável (`.fcpxml` / `.edl`) + prévia MP4 com `.srt` quando útil
+   - **Só vídeo montado via FFmpeg** (`MP4` + `.srt`)
+   - **Só timeline editável** (`.fcpxml` / `.edl`)
+
+4. **Como vamos transcrever a fala com tempo por palavra?** *(coloque como recomendada a opção mais fácil para a máquina dele)*
+   - **(Recomendado no Mac Apple Silicon)** `mlx-whisper` local
+   - **(Recomendado no Windows/Linux)** `faster-whisper` ou `whisper` local
+   - Importar `.srt` / `.json` do meu editor
+
+### Rodada 2 — Vídeo longo (Decupagem e Animações)
+
+*(Se na pergunta 2 ele escolheu "Só Cortes sociais", pule direto para a Rodada 3!)*
+
+5. **Na decupagem (Modo 1), qual estilo de gravação é o seu?**
+   - **(Recomendado)** Gravação com repetições (**última tentativa completa vence**), mantendo bons improvisos e pausas naturais
+   - Leitura fiel ao roteiro salvo na vault
+   - Conversa livre / live (sem roteiro fixo)
+
+6. **Nas animações (Modo 2), qual ferramenta prefere?**
+   - **(Recomendado)** **Remotion** (React/TypeScript exportando MP4 e overlays com transparência real), sempre validando **1 peça piloto** com voz antes do lote
+   - Gráficos leves em HTML/FFmpeg
+   - Decido quando rodar o primeiro vídeo
+
+7. **O que deve ficar fora de cortes e sem animação em cima?**
+   - **(Recomendado)** Patrocínio/publi, cupom/link, CTA de inscrição/like e vinheta
+   - Só patrocínio e vinheta
+
+### Rodada 3 — Cortes sociais, destaques e aprovações
+
+8. **Para cortes sociais (Modo 4), qual duração e formato visual?**
+   - **(Recomendado)** **60–90 s** (teto 1:45), **1 ideia fechada** por corte, vertical `9:16` (`16:9` enquadrado inteiro ou crop no rosto)
+   - Curto **35–60 s**, vertical `9:16` tela cheia (crop no rosto)
+   - Denso **90–130 s**, horizontal `16:9` limpo + `.srt`
+
+9. **Como tratar destaques visuais / B-roll nos cortes sociais?**
+   - **(Recomendado)** **Ultra-seletivo:** máx. **2 a 4 destaques** no corte todo, só para número-chave, prova visual ou conclusão
+   - Só marcadores na timeline (sem texto sobre o vídeo)
+   - Nenhum destaque (só fala limpa + `.srt`)
+
+10. **Onde pausar para aprovação antes de renderizar?**
+    - **(Recomendado)** Aprovar o **texto corrido** antes de montar cortes sociais e aprovar **1 piloto** antes do lote de animações; em todos os modos, entregar `lista-escuta.md` e `folha-qa.png`
+    - Montar a 1ª versão direto e revisar só na entrega final
 
 ---
 
-## Leitura automática do Design System + Bônus opcional
+## Leitura do Design System + Bônus opcional
 
-Antes de salvar o `perfil.md`:
-1. **Leia o Design System da vault dele** (no caminho informado na pergunta 1) e extraia um resumo objetivo dos arquivos/tokens reais dele (paleta, fontes, regras de espaçamento, tom visual) para referenciar no `perfil.md` — **sem inventar nem substituir nada pelo estilo de terceiros**.
-2. Pergunte em 2 linhas simples:
-   > *"Último toque opcional (mas ajuda muito!): você tem **1 vídeo ou corte seu que gostou muito** e/ou **1 tentativa anterior com IA que ficou ruim**? Se mandar o arquivo ou só descrever o que deu errado, eu já gravo essas lições no seu `perfil.md`. Se preferir, diga `pular` que eu salvo agora!"*
+1. Se o criador informou um Design System na vault, leia os arquivos reais dele e registre o resumo (paleta, fontes, regras) em `$PERFIL`.
+2. Pergunte em 2 linhas:
+   > *"Último toque opcional: você tem **1 corte seu que ficou muito bom** e/ou **1 tentativa que ficou ruim**? Se mandar o arquivo ou contar o que deu errado, eu já gravo essas lições no seu perfil. Se preferir, responda `pular`!"*
+   - Se mandar exemplos, extraia 3–6 regras concretas para `## Regras aprendidas do canal` em `$PERFIL`.
 
----
+## Fechamento
 
-## Fechamento do onboarding
-
-1. Grave `$SKILL_DIR/perfil.md` usando [perfil-modelo.md](perfil-modelo.md).
-2. Mostre um resumo curto (máx. 8 linhas) do que ficou salvo (incluindo o caminho confirmado da vault e do Design System).
-3. Feche com um próximo passo claro:
-   > *"Tudo pronto e salvo em `perfil.md`! Nas próximas vezes não vou repetir essas perguntas. Pra começar agora, é só **arrastar um vídeo pro chat** (ou colar o caminho) e dizer o que quer fazer: **decupar**, **animar**, **encaixar B-roll/timeline** ou **fazer um corte resumido**."*
+1. Crie `~/.config/producao-video/` e grave `$PERFIL` a partir de [perfil-modelo.md](perfil-modelo.md) *(ou grave na vault se o criador pediu, deixando `perfil_vault: <caminho>` em `~/.config/producao-video/perfil.md`)*.
+2. Mostre um resumo de até 8 linhas do perfil salvo.
+3. Feche convidando para o primeiro vídeo: *"Tudo salvo em `perfil.md`! Nas próximas vezes já sigo esse padrão direto. Pode arrastar um vídeo aqui pro chat e dizer o que quer fazer (decupar, animar, encaixar B-roll ou fazer corte resumido)."*

@@ -2,6 +2,8 @@
 
 Transforma um vídeo longo (ou trecho sem música) num corte resumido **autônomo, fechado e curto**, combatendo os 3 erros clássicos: corte longo perdido, frases abertas sem conclusão e destaques em detalhes irrelevantes.
 
+*(Use `$PY` com o comando Python salvo em `$PERFIL`: `python3`, `py` ou `python`.)*
+
 ---
 
 ## Passo 1 — Ingestão e transcrição por palavra
@@ -10,7 +12,7 @@ Transforma um vídeo longo (ou trecho sem música) num corte resumido **autônom
 2. Extraia áudio 16 kHz mono e gere/importe `kit/transcricao.json` ([formatos e comandos](esquemas-e-scripts.md#formatos-de-transcrição)).
 3. Limpe alucinações óbvias de silêncio, música ou vinheta.
 
-**Pronto:** `kit/transcricao.json` cobre toda a fala útil com tempos por palavra. Atualize a 1ª linha de `NOTAS.md` para `estado: modo-4-passo-2`.
+**Pronto:** `kit/transcricao.json` cobre toda a fala útil com tempos por palavra. Grave na 1ª linha de `NOTAS.md`: `proximo: modo-4-passo-2`.
 
 ---
 
@@ -32,7 +34,7 @@ Para vídeos acima de 5 minutos, divida a transcrição em fatias de 3–5 minut
 3. Proponha **2 a 3 ângulos fechados** (tese em 1 frase, gancho dos 3 primeiros segundos, duração estimada dentro do alvo de `$PERFIL` e blocos usados), marcando o melhor como `(Recomendado)`.
 4. Em vídeo > 5 min sem tema fechado no pedido, apresente as opções numeradas e aguarde a escolha antes do Passo 3. *(Vídeo ≤ 5 min ou tema já definido segue direto.)*
 
-**Pronto:** 1 única tese fechada escolhida, blocos `PROIBIDO` isolados e duração-alvo definida. Atualize a 1ª linha de `NOTAS.md` para `estado: modo-4-passo-3`.
+**Pronto:** 1 única tese fechada escolhida, blocos `PROIBIDO` isolados e duração-alvo definida. Grave na 1ª linha de `NOTAS.md`: `proximo: modo-4-passo-3`.
 
 ---
 
@@ -52,20 +54,21 @@ Para vídeos acima de 5 minutos, divida a transcrição em fatias de 3–5 minut
    - **Trava 5 — Orçamento de tempo e exclusões:** soma dentro da faixa de `$PERFIL` e zero item `PROIBIDO`.
 4. **Aprovação de texto (`aprovar_texto_antes: sim` em `$PERFIL`):** mostre `work/roteiro-corte.txt`, duração estimada, tabela de destaques e o que ficou de fora. Espere o "ok" antes do Passo 4.
 
-**Pronto:** todas as 5 travas aprovadas, texto corrido validado pelo criador (quando configurado) e `work/plano.json` salvo. Atualize a 1ª linha de `NOTAS.md` para `estado: modo-4-passo-4`.
+**Pronto:** todas as 5 travas aprovadas, texto corrido validado pelo criador (quando configurado) e `work/plano.json` salvo. Grave na 1ª linha de `NOTAS.md`: `proximo: modo-4-passo-4`.
 
 ---
 
 ## Passo 4 — Bordas pela forma de onda
 
 ```bash
-python3 "$S/bordas.py" work/plano.json --midia "<fonte>" --perfil "$PERFIL" --corrigir \
+"$PY" "$S/bordas.py" work/plano.json --midia "<fonte>" --perfil "$PERFIL" --corrigir \
   --saida work/bordas.json --lista work/lista-escuta.md
 ```
 
-- Se alguma borda foi estendida (`MEDIO`) ou marcada `ALTO` (sem silêncio dentro de `--deslocamento-max`), confirme na transcrição que nenhuma palavra da frase vizinha vazou e revalide a Trava 1 antes de montar.
+- **Código de saída `1` com item `ALTO` (fala colada sem silêncio no limite) é esperado:** siga sem rodar em loop e destaque esse item na `lista-escuta.md`.
+- Se alguma borda foi estendida (`MEDIO`) ou ficou `ALTO`, confirme na transcrição que nenhuma palavra da frase vizinha vazou e revalide a Trava 1 antes de montar.
 
-**Pronto:** `work/bordas.json` conferido, Trava 1 mantida após os ajustes e `work/lista-escuta.md` gerada. Atualize a 1ª linha de `NOTAS.md` para `estado: modo-4-passo-5`.
+**Pronto:** `work/bordas.json` conferido, Trava 1 mantida após os ajustes e `work/lista-escuta.md` gerada. Grave na 1ª linha de `NOTAS.md`: `proximo: modo-4-passo-5`.
 
 ---
 
@@ -73,18 +76,18 @@ python3 "$S/bordas.py" work/plano.json --midia "<fonte>" --perfil "$PERFIL" --co
 
 - **MP4 + `.srt` inteligente:**
   ```bash
-  python3 "$S/montar.py" work/plano.json --midia "<fonte>" \
+  "$PY" "$S/montar.py" work/plano.json --midia "<fonte>" \
     --transcricao kit/transcricao.json --saida entrega \
     --formato "<16x9|9x16-crop|9x16-enquadrado>" --lufs -14
   ```
   Releia `entrega/legenda.srt` inteiro contra a fala; corrija nomes/termos em `correcoes` do `plano.json` e rode `montar.py --so-legenda`.
 - **Timeline editável (quando configurada em `$PERFIL`):**
   ```bash
-  python3 "$S/exportar_edl.py" work/plano.json --midia "<fonte>" --saida entrega
+  "$PY" "$S/exportar_edl.py" work/plano.json --midia "<fonte>" --saida entrega
   ```
 - **Visual customizado:** para cartelas, manchetes ou capa, siga o Design System da vault apontado em `$PERFIL`.
 
-**Pronto:** artefatos configurados gerados, loudness em `-14 ± 0,5 LUFS` (quando há MP4) e `legenda.srt` revisada. Atualize a 1ª linha de `NOTAS.md` para `estado: modo-4-passo-6`.
+**Pronto:** artefatos configurados gerados, loudness em `-14 ± 0,5 LUFS` (quando há MP4) e `legenda.srt` revisada. Grave na 1ª linha de `NOTAS.md`: `proximo: modo-4-passo-6`.
 
 ---
 
@@ -92,7 +95,7 @@ python3 "$S/bordas.py" work/plano.json --midia "<fonte>" --perfil "$PERFIL" --co
 
 1. Com MP4 gerado, rode o QA visual com zonas seguras:
    ```bash
-   python3 "$S/qa_quadros.py" "entrega/<slug>.mp4" --plano work/plano.json \
+   "$PY" "$S/qa_quadros.py" "entrega/<slug>.mp4" --plano work/plano.json \
      --saida work/qa --zonas
    ```
    Abra `work/qa/folha-qa.png` e confira: zero quadro preto, rosto/queixo livres de legenda e textos dentro da zona segura de Reels/Shorts/TikTok.
@@ -102,4 +105,4 @@ python3 "$S/bordas.py" work/plano.json --midia "<fonte>" --perfil "$PERFIL" --co
    - destaques planejados + **`work/lista-escuta.md`** (itens `ALTO`/`MEDIO` com TC) + `folha-qa.png`;
    - **copy curta para postar:** 1ª linha gancho direto (≤ 80 chars), 1–2 frases com fatos/números ditos na fala, sem clichê nem travessão artificial, `3–5` hashtags do nicho.
 
-**Pronto:** entrega enviada com QA limpo e 1ª linha de `NOTAS.md` marcada como `estado: modo-4-entregue`.
+**Pronto:** entrega enviada com QA limpo e 1ª linha de `NOTAS.md` marcada como `proximo: concluido (modo-4)`.

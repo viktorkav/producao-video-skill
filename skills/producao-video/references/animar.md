@@ -2,6 +2,8 @@
 
 Produz animações e gráficos (Remotion ou motor definido em `$PERFIL`) seguindo **estritamente o Design System da vault do criador**, com piloto validado antes do lote, ritmo checado por script e `manifesto-apoios.json` pronto para o Modo 3.
 
+*(Use `$PY` com o comando Python salvo em `$PERFIL`: `python3`, `py` ou `python`.)*
+
 ---
 
 ## Identidade visual (regra obrigatória)
@@ -15,24 +17,24 @@ Produz animações e gráficos (Remotion ou motor definido em `$PERFIL`) seguind
 ## Passo 1 — Medir a montagem viva e mapear cenas
 
 1. Anime sempre sobre a **montagem já medida**: leia a timeline atual (`work/plano.json`, `.fcpxml` + `kit/transcricao.json`, ou `.srt` exportado do editor). *(Se o vídeo ainda não foi gravado, marque os tempos como `PROVISÓRIO` e reprojete tudo pelo Modo 3 antes dos renders finais.)*
-2. Crie `work/mapa-cenas.md` e `work/cenas.json` ([schema](esquemas-e-scripts.md#formato-do-cenasjson-e-manifesto-apoiosjson)) com `id`, `tipo` (`tela-cheia` ou `overlay`), `layout`, `inicio`, `fim`, `fala_ancora` (frase literal que dispara a cena) e `o_que_prova`.
+2. Crie `work/mapa-cenas.md` e `work/cenas.json` ([schema](esquemas-e-scripts.md#formato-do-cenasjson-e-manifesto-apoiosjson)) com `id`, `tipo` (`tela-cheia` ou `overlay`), `layout`, `inicio`, `fim`, `duracao`, `fala_ancora` (frase literal que dispara a cena) e `o_que_prova`.
 
-**Pronto:** `work/cenas.json` preenchido com falas literais da montagem medida. Atualize a 1ª linha de `NOTAS.md` para `estado: modo-2-passo-2`.
+**Pronto:** `work/cenas.json` preenchido com falas literais da montagem medida. Grave na 1ª linha de `NOTAS.md`: `proximo: modo-2-passo-2`.
 
 ---
 
 ## Passo 2 — Validar ritmo e cobertura
 
-Rode o validador com os parâmetros do perfil do criador (padrões explicados em [esquemas-e-scripts.md](esquemas-e-scripts.md#padrões-de-ritmo-e-cobertura)):
+Rode o validador com os parâmetros do perfil do criador (padrões em [esquemas-e-scripts.md](esquemas-e-scripts.md#padrões-de-ritmo-e-cobertura)):
 
 ```bash
-python3 "$S/checar_cobertura.py" work/cenas.json --duracao <duracao_video_s> \
+"$PY" "$S/checar_cobertura.py" work/cenas.json --duracao <duracao_video_s> \
   --perfil "$PERFIL" --saida work/cobertura.json
 ```
 
-Resolva todos os erros (`primeira_cheia_cedo`, `vao_curto_rosto`, `sobreposicao`, `bloco_proibido`) e revise avisos de `layout_repetido` antes de começar a codar.
+Resolva todos os erros (`primeira_cheia_cedo`, `vao_curto_rosto`, `sobreposicao`, `bloco_proibido`) e revise avisos de `layout_repetido` ou meta de cobertura antes de começar a codar.
 
-**Pronto:** `checar_cobertura.py` aprovado (`aprovado: true`) ou exceção registrada com motivo do criador. Atualize a 1ª linha de `NOTAS.md` para `estado: modo-2-passo-3`.
+**Pronto:** `checar_cobertura.py` aprovado (`aprovado: true`) ou exceção registrada com motivo do criador. Grave na 1ª linha de `NOTAS.md`: `proximo: modo-2-passo-3`.
 
 ---
 
@@ -42,7 +44,7 @@ Resolva todos os erros (`primeira_cheia_cedo`, `vao_curto_rosto`, `sobreposicao`
 2. Reaproveite o que já existe na pasta do projeto ou na vault; salve o restante em `public/<slug>/` e registre a origem de cada item em `work/PROCEDENCIA.md`.
 3. Itens que exigem login ou gravação manual do criador viram pendência explícita antes de iniciar a construção.
 
-**Pronto:** todo asset real disponível em `public/<slug>/` com procedência registrada (ou pendência clara listada). Atualize a 1ª linha de `NOTAS.md` para `estado: modo-2-passo-4`.
+**Pronto:** todo asset real disponível em `public/<slug>/` com procedência registrada (ou pendência clara listada). Grave na 1ª linha de `NOTAS.md`: `proximo: modo-2-passo-4`.
 
 ---
 
@@ -68,7 +70,7 @@ Construa e aprove **1 única cena representativa** (o piloto) antes de produzir 
 - **Conferência antes de mostrar:** texto legível em tela pequena, nada cortado nas bordas, sincronia entre animação e fala, e em overlays: fundo transparente fora do rosto/olhos.
 - **Mostre o piloto ao criador** (quando `aprovar_piloto: sim` em `$PERFIL`) e feche os ajustes antes do lote.
 
-**Pronto:** piloto aprovado pelo criador e tokens/componentes base estabilizados. Atualize a 1ª linha de `NOTAS.md` para `estado: modo-2-passo-5`.
+**Pronto:** piloto aprovado pelo criador e tokens/componentes base estabilizados. Grave na 1ª linha de `NOTAS.md`: `proximo: modo-2-passo-5`.
 
 ---
 
@@ -83,7 +85,7 @@ Construa e aprove **1 única cena representativa** (o piloto) antes de produzir 
      ```
    - **Overlay com transparência real (`overlay`) — escolha um dos dois:**
      ```bash
-     # Opção A (recomendada para DaVinci Resolve / Premiere / Final Cut — ProRes 4444 com alfa):
+     # Opção A (recomendada para DaVinci Resolve / Final Cut / Premiere — ProRes 4444 com alfa):
      npx remotion render src/index.ts <CompId> entrega/renders/<id>.mov \
        --codec=prores --prores-profile=4444 --pixel-format=yuva444p10le --image-format=png
 
@@ -93,11 +95,11 @@ Construa e aprove **1 única cena representativa** (o piloto) antes de produzir 
      ```
 3. **QA obrigatório por peça:**
    ```bash
-   python3 "$S/qa_quadros.py" "entrega/renders/<id>.mp4" --saida "work/qa/<id>"
+   "$PY" "$S/qa_quadros.py" "entrega/renders/<id>.mp4" --saida "work/qa/<id>"
    # Para overlays, exija transparência real medida nos pixels:
-   python3 "$S/qa_quadros.py" "entrega/renders/<id>.mov" --saida "work/qa/<id>" --exigir-alfa
+   "$PY" "$S/qa_quadros.py" "entrega/renders/<id>.mov" --saida "work/qa/<id>" --exigir-alfa
    ```
    Abra `folha-qa.png` e confirme legibilidade, enquadramento e zero quadro preto.
 4. Grave `entrega/manifesto-apoios.json` com `id`, `tipo`, `layout`, `duracao`, `fala_ancora` e o caminho real de cada `arquivo`.
 
-**Pronto:** todas as cenas renderizadas, aprovadas no `qa_quadros.py` (com `--exigir-alfa` em todo overlay) e registradas em `entrega/manifesto-apoios.json`. Atualize a 1ª linha de `NOTAS.md` para `estado: modo-2-entregue`.
+**Pronto:** todas as cenas renderizadas, aprovadas no `qa_quadros.py` (com `--exigir-alfa` em todo overlay) e registradas em `entrega/manifesto-apoios.json`. Grave na 1ª linha de `NOTAS.md`: `proximo: concluido (modo-2)`.

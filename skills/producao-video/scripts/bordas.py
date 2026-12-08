@@ -27,11 +27,13 @@ import array
 import json
 import math
 import os
-import re
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import perfil_cfg  # noqa: E402
 
 SR = 16000
 JANELA_MS = 20
@@ -41,24 +43,16 @@ MARGEM_BUSCA_S = 1.4
 SILENCIO_MIN_JANELAS = 3  # 60 ms de silencio continuo
 
 
-def ler_defaults_perfil(perfil_path: Path | None) -> dict[str, float]:
-    defaults: dict[str, float] = {}
-    if not perfil_path or not perfil_path.is_file():
-        return defaults
-    txt = perfil_path.read_text(encoding="utf-8", errors="replace")
-    padroes = {
-        "respiro": r"Respiro nas bordas:\*\*\s*`?([\d.,]+)",
-        "silencio_max": r"Silêncio máximo na borda:\*\*\s*`?([\d.,]+)",
-        "deslocamento_max": r"Deslocamento máximo:\*\*\s*`?([\d.,]+)",
-    }
-    for chave, rx in padroes.items():
-        m = re.search(rx, txt, re.I)
-        if m:
-            try:
-                defaults[chave] = float(m.group(1).replace(",", "."))
-            except ValueError:
-                pass
-    return defaults
+def ler_defaults_perfil(perfil_path: Path | None) -> tuple[dict[str, float], str | None]:
+    cfg, _, aviso = perfil_cfg.carregar_perfil(perfil_path)
+    out: dict[str, float] = {}
+    if "respiro_s" in cfg:
+        out["respiro"] = float(cfg["respiro_s"])
+    if "silencio_max_s" in cfg:
+        out["silencio_max"] = float(cfg["silencio_max_s"])
+    if "deslocamento_max_s" in cfg:
+        out["deslocamento_max"] = float(cfg["deslocamento_max_s"])
+    return out, aviso
 
 
 def ffprobe_duracao(midia: Path) -> float:
@@ -467,7 +461,7 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    cfg = ler_defaults_perfil(args.perfil)
+    cfg, aviso_perfil = ler_defaults_perfil(args.perfil)
     respiro = args.respiro if args.respiro is not None else cfg.get("respiro", 0.08)
     silencio_max = args.silencio_max if args.silencio_max is not None else cfg.get("silencio_max", 0.35)
     deslocamento_max = (
@@ -493,7 +487,7 @@ def main() -> int:
     salvar_atomico(saida_json, json.dumps(relatorio, ensure_ascii=False, indent=2) + "\n")
     salvar_atomico(saida_lista, gerar_lista_escuta(relatorio, plano))
 
-    resumo = {
+    resumo: dict[str, Any] = {
         "alterou_plano": alterou,
         "duracao_corte_s": relatorio["duracao_corte_s"],
         "limiar_db": relatorio["limiar_db"],
@@ -502,6 +496,8 @@ def main() -> int:
         "saida_json": str(saida_json),
         "lista_escuta": str(saida_lista),
     }
+    if aviso_perfil:
+        resumo["aviso_perfil"] = aviso_perfil
     print(json.dumps(resumo, ensure_ascii=False, indent=2))
     return 1 if relatorio["reprovadas_alto_risco"] > 0 else 0
 

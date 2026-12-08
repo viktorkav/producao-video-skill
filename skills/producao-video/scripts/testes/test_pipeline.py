@@ -164,21 +164,45 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(b_out["depois"]["estado"], "cauda-cortada-sem-silencio")
 
     def test_perfil_defaults_chegam_aos_scripts(self) -> None:
-        perfil = self.root / "perfil-custom.md"
-        perfil.write_text(
-            "- **Respiro nas bordas:** `0.12 s` · **Silêncio máximo na borda:** `0.50 s` · **Deslocamento máximo:** `0.15 s`\n"
-            "- **Regra de ritmo:** 1ª tela cheia após `3.5 s` de rosto; entre telas cheias, emenda colada (≤ `0.20 s`) ou ≥ `7.0 s` de rosto.\n",
+        # 1) Ponteiro perfil_vault -> arquivo na vault com frontmatter YAML
+        vault_dir = self.root / "minha-vault"
+        vault_dir.mkdir(exist_ok=True)
+        perfil_vault = vault_dir / "perfil-canal.md"
+        perfil_vault.write_text(
+            "---\n"
+            "respiro_s: 0.12\n"
+            "silencio_max_s: 0.50\n"
+            "deslocamento_max_s: 0.15\n"
+            "abertura_min_s: 3.5\n"
+            "emenda_max_s: 0.20\n"
+            "vao_min_s: 7.0\n"
+            "meta_cobertura_min: 0.30\n"
+            "meta_cobertura_max: 0.55\n"
+            "---\n\n# Perfil na vault\n",
             encoding="utf-8",
         )
-        cfg_b = bordas.ler_defaults_perfil(perfil)
+        ponteiro = self.root / "perfil-ponteiro.md"
+        ponteiro.write_text(f"---\nperfil_vault: {perfil_vault}\n---\n", encoding="utf-8")
+
+        cfg_b, aviso_b = bordas.ler_defaults_perfil(ponteiro)
+        self.assertIsNone(aviso_b)
         self.assertAlmostEqual(cfg_b["respiro"], 0.12)
         self.assertAlmostEqual(cfg_b["silencio_max"], 0.50)
         self.assertAlmostEqual(cfg_b["deslocamento_max"], 0.15)
 
-        cfg_c = checar_cobertura.ler_defaults_perfil(perfil)
+        cfg_c, aviso_c = checar_cobertura.ler_defaults_perfil(ponteiro)
+        self.assertIsNone(aviso_c)
         self.assertAlmostEqual(cfg_c["abertura_min"], 3.5)
         self.assertAlmostEqual(cfg_c["vao_min"], 7.0)
         self.assertAlmostEqual(cfg_c["emenda_max"], 0.20)
+        self.assertAlmostEqual(cfg_c["meta_cobertura_min"], 0.30)
+        self.assertAlmostEqual(cfg_c["meta_cobertura_max"], 0.55)
+
+        # 2) Perfil sem campos reconheciveis deve emitir aviso explicito
+        vazio = self.root / "perfil-vazio.md"
+        vazio.write_text("# Perfil sem parametros\nTexto livre.\n", encoding="utf-8")
+        _, aviso_vazio = bordas.ler_defaults_perfil(vazio)
+        self.assertIsNotNone(aviso_vazio)
 
     def test_montar_srt_e_video_formatos_e_qa(self) -> None:
         plano_path = self.root / "plano-montar.json"
@@ -488,31 +512,51 @@ class PipelineTest(unittest.TestCase):
         primeiro_marker_idx = min(i for i, t in enumerate(tags_filhos) if t == "marker")
         self.assertLess(ultimo_clip_idx, primeiro_marker_idx, f"Ordem invalida FCPXML 1.9: {tags_filhos}")
 
-    def test_modo3_timeline_viva_projetar_apoios_de_fcpxml(self) -> None:
-        # Simula que o criador decupou, depois editou no Resolve removendo o trecho do meio (3.0..4.5)
-        # e exportou `vivo.fcpxml` com dois clipes: [1.0..3.0] e [5.0..6.5]
-        plano_editado = self.root / "plano-do-editor.json"
-        plano_editado.write_text(
-            json.dumps(
-                {
-                    "slug": "vivo",
-                    "trechos": [
-                        {"id": "E01", "funcao": "GANCHO", "inicio": 1.0, "fim": 3.0, "titulo": "Parte 1"},
-                        {"id": "E02", "funcao": "CONCLUSAO", "inicio": 5.0, "fim": 6.5, "titulo": "Parte 2"},
-                    ],
-                }
-            ),
+    def test_modo3_fcpxml_camera_tc_gap_e_overlay_manual_preservados(self) -> None:
+        # FCPXML estilo DaVinci Resolve real:
+        # - Camera timecode start="37395/1s" no asset r2
+        # - Clipe 1: midia 1.0..3.0 s (start="37396/1s", dur="2/1s") + overlay manual na lane="1" + marker
+        # - Gap manual: 2.0 s (timeline 2.0..4.0 s)
+        # - Clipe 2: midia 5.0..7.0 s (start="37400/1s", dur="2/1s", timeline 4.0..6.0 s)
+        # Total da timeline viva = 6.0 s
+        fcpxml_resolve = self.root / "resolve-real.fcpxml"
+        fcpxml_resolve.write_text(
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            "<!DOCTYPE fcpxml>\n"
+            '<fcpxml version="1.9">\n'
+            "  <resources>\n"
+            '    <format id="r1" name="FFVideoFormat720p30" frameDuration="1/30s" width="1280" height="720" />\n'
+            '    <asset id="r2" name="fonte" start="37395/1s" duration="8/1s" hasVideo="1" hasAudio="1" format="r1">\n'
+            f'      <media-rep kind="original-media" src="file://{self.midia.resolve()}" />\n'
+            "    </asset>\n"
+            '    <asset id="r3" name="overlay-manual" start="0/1s" duration="2/1s" hasVideo="1" format="r1">\n'
+            f'      <media-rep kind="original-media" src="file://{self.midia.resolve()}" />\n'
+            "    </asset>\n"
+            "  </resources>\n"
+            "  <library>\n"
+            '    <event name="Edicao">\n'
+            '      <project name="Timeline Viva">\n'
+            '        <sequence format="r1" duration="6/1s" tcStart="3600/1s" tcFormat="NDF">\n'
+            "          <spine>\n"
+            '            <asset-clip ref="r2" name="Cam 1" offset="0/1s" start="37396/1s" duration="2/1s" format="r1">\n'
+            '              <asset-clip ref="r3" lane="1" name="Overlay Manual" offset="37396/1s" start="0/1s" duration="1/1s" format="r1" />\n'
+            '              <marker start="37396/1s" duration="1/30s" value="Nota Manual" />\n'
+            "            </asset-clip>\n"
+            '            <gap name="Lacuna Manual" offset="2/1s" start="0/1s" duration="2/1s" />\n'
+            '            <asset-clip ref="r2" name="Cam 2" offset="4/1s" start="37400/1s" duration="2/1s" format="r1">\n'
+            '              <marker start="37400/1s" duration="1/30s" value="Fim Manual" />\n'
+            "            </asset-clip>\n"
+            "          </spine>\n"
+            "        </sequence>\n"
+            "      </project>\n"
+            "    </event>\n"
+            "  </library>\n"
+            "</fcpxml>\n",
             encoding="utf-8",
         )
-        dir_editor = self.root / "do-editor"
-        subprocess.run(
-            [sys.executable, str(SCRIPTS_DIR / "exportar_edl.py"), str(plano_editado), "--midia", str(self.midia), "--saida", str(dir_editor)],
-            check=True, capture_output=True, text=True,
-        )
-        fcpxml_vivo = dir_editor / "vivo.fcpxml"
 
-        # Transcricao da gravacao inteira (com uma fala em 3.5..4.2 que o criador DELETOU no editor!)
-        transc_orig = self.root / "transc-orig.json"
+        # Transcricao relativa ao arquivo (0..8 s, sem o offset de camera 37395 s!)
+        transc_orig = self.root / "transc-cam.json"
         transc_orig.write_text(
             json.dumps(
                 {
@@ -535,63 +579,111 @@ class PipelineTest(unittest.TestCase):
             encoding="utf-8",
         )
 
-        manifesto = self.root / "manifesto-apoios.json"
+        manifesto = self.root / "manifesto-cam.json"
         manifesto.write_text(
             json.dumps(
                 {
-                    "slug": "vivo",
+                    "slug": "cam-real",
                     "cenas": [
-                        {
-                            "id": "C01",
-                            "tipo": "tela-cheia",
-                            "duracao": 1.2,
-                            "fala_ancora": "essa fala foi cortada",
-                            "arquivo": str(self.midia),
-                        },
-                        {
-                            "id": "C02",
-                            "tipo": "overlay",
-                            "duracao": 1.0,
-                            "fala_ancora": "tempo caiu pela metade",
-                            "arquivo": str(self.midia),
-                        },
+                        {"id": "C01", "tipo": "tela-cheia", "duracao": 1.0, "fala_ancora": "quando comparamos os resultados", "arquivo": str(self.midia)},
+                        {"id": "C02", "tipo": "overlay", "duracao": 1.0, "fala_ancora": "tempo caiu pela metade", "arquivo": str(self.midia)},
+                        {"id": "C03", "tipo": "overlay", "duracao": 1.0, "fala_ancora": "essa fala foi cortada", "arquivo": str(self.midia)},
                     ],
                 }
             ),
             encoding="utf-8",
         )
 
-        plano_apoios = self.root / "plano-apoios-vivo.json"
-        plano_vivo = self.root / "plano-vivo.json"
+        plano_apoios = self.root / "plano-apoios-cam.json"
+        tabela_md = self.root / "tabela-apoios.md"
         res_proj = subprocess.run(
             [
                 sys.executable,
                 str(SCRIPTS_DIR / "projetar_apoios.py"),
-                "--manifesto",
-                str(manifesto),
-                "--fcpxml",
-                str(fcpxml_vivo),
-                "--transcricao",
-                str(transc_orig),
-                "--saida",
-                str(plano_apoios),
-                "--plano-vivo",
-                str(plano_vivo),
+                "--manifesto", str(manifesto),
+                "--fcpxml", str(fcpxml_resolve),
+                "--transcricao", str(transc_orig),
+                "--saida", str(plano_apoios),
+                "--tabela", str(tabela_md),
             ],
             check=True,
             capture_output=True,
             text=True,
         )
         out_p = json.loads(res_proj.stdout)
-        self.assertEqual(out_p["localizadas"], 1)
+        self.assertAlmostEqual(out_p["duracao_viva_s"], 6.0, delta=0.05)
+        self.assertEqual(out_p["gaps"], 1)
+        self.assertEqual(out_p["conectados_existentes"], 1)
+        self.assertEqual(out_p["localizadas"], 2)
         self.assertEqual(out_p["nao_encontradas"], 1)
+        self.assertTrue(tabela_md.is_file())
 
         proj_data = json.loads(plano_apoios.read_text(encoding="utf-8"))
-        # C01 foi cortada no editor -> vai para nao_encontradas
-        self.assertEqual(proj_data["nao_encontradas"][0]["id"], "C01")
-        # C02 ("tempo caiu pela metade") estava em 5.2 na fonte; na timeline viva (2.0 s do clipe 1 + 0.2 s do clipe 2) = 2.2 s!
-        self.assertEqual(proj_data["cenas"][0]["id"], "C02")
-        self.assertAlmostEqual(proj_data["cenas"][0]["inicio"], 2.2, delta=0.1)
+        c02 = next(c for c in proj_data["cenas"] if c["id"] == "C02")
+        # 2.0 s (Clipe 1) + 2.0 s (Gap) + 0.2 s (dentro do Clipe 2) = 4.2 s!
+        self.assertAlmostEqual(c02["inicio"], 4.2, delta=0.1)
+
+        # Patch nao-destrutivo sobre o FCPXML real do editor: preserva 6 s, gap e overlay manual!
+        entrega_patch = self.root / "entrega-patch"
+        res_patch = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPTS_DIR / "exportar_edl.py"),
+                "--fcpxml-base", str(fcpxml_resolve),
+                "--apoios", str(plano_apoios),
+                "--saida", str(entrega_patch),
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        out_patch = json.loads(res_patch.stdout)
+        self.assertAlmostEqual(out_patch["duracao_preservada_s"], 6.0, delta=0.05)
+        self.assertEqual(out_patch["gaps_preservados"], 1)
+        self.assertEqual(out_patch["conectados_preservados"], 1)
+        self.assertEqual(out_patch["apoios_conectados"], 2)
+
+        xml_out = ET.fromstring(Path(out_patch["fcpxml"]).read_text(encoding="utf-8"))
+        spine = xml_out.find(".//sequence/spine")
+        self.assertIsNotNone(spine)
+        # Gap manual continua intacto
+        self.assertEqual(len(spine.findall("gap")), 1)
+        # Overlay manual na lane="1" continua intacto
+        cam1, cam2 = spine.findall("asset-clip")
+        self.assertIsNotNone(cam1.find("asset-clip[@name='Overlay Manual'][@lane='1']"))
+        # Novo overlay C02 conectado em Cam 2 ANTES do <marker> (ordem DTD 1.9)
+        tags_cam2 = [ch.tag for ch in list(cam2)]
+        self.assertLess(tags_cam2.index("asset-clip"), tags_cam2.index("marker"))
+
+    def test_projetar_apoios_alerta_quando_maioria_nao_encontrada(self) -> None:
+        srt_vazio = self.root / "outro-video.srt"
+        srt_vazio.write_text("1\n00:00:01,000 --> 00:00:03,000\nTexto completamente diferente de outro video.\n", encoding="utf-8")
+        manifesto = self.root / "manifesto-miss.json"
+        manifesto.write_text(
+            json.dumps(
+                {
+                    "slug": "miss",
+                    "cenas": [
+                        {"id": "C01", "tipo": "overlay", "duracao": 1.0, "fala_ancora": "numero quarenta por cento"},
+                        {"id": "C02", "tipo": "tela-cheia", "duracao": 2.0, "fala_ancora": "comparacao final dos testes"},
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        res = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPTS_DIR / "projetar_apoios.py"),
+                "--manifesto", str(manifesto),
+                "--srt", str(srt_vazio),
+                "--saida", str(self.root / "plano-miss.json"),
+            ],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(res.returncode, 1)
+        self.assertTrue(json.loads(res.stdout)["suspeita_divergencia_tc_ou_fonte"])
 
 
 if __name__ == "__main__":

@@ -18,29 +18,28 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
+import sys
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import perfil_cfg  # noqa: E402
 
-def ler_defaults_perfil(perfil_path: Path | None) -> dict[str, float]:
-    defaults: dict[str, float] = {}
-    if not perfil_path or not perfil_path.is_file():
-        return defaults
-    txt = perfil_path.read_text(encoding="utf-8", errors="replace")
-    padroes = {
-        "abertura_min": r"1ª tela cheia após\s*`?([\d.,]+)\s*s?`?",
-        "vao_min": r"≥\s*`?([\d.,]+)\s*s?`?\s*de rosto",
-        "emenda_max": r"emenda colada\s*\(≤\s*`?([\d.,]+)\s*s?`?",
+
+def ler_defaults_perfil(perfil_path: Path | None) -> tuple[dict[str, float], str | None]:
+    cfg, _, aviso = perfil_cfg.carregar_perfil(perfil_path)
+    out: dict[str, float] = {}
+    mapa = {
+        "abertura_min_s": "abertura_min",
+        "emenda_max_s": "emenda_max",
+        "vao_min_s": "vao_min",
+        "meta_cobertura_min": "meta_cobertura_min",
+        "meta_cobertura_max": "meta_cobertura_max",
     }
-    for chave, rx in padroes.items():
-        m = re.search(rx, txt, re.I)
-        if m:
-            try:
-                defaults[chave] = float(m.group(1).replace(",", "."))
-            except ValueError:
-                pass
-    return defaults
+    for src, dst in mapa.items():
+        if src in cfg:
+            out[dst] = float(cfg[src])
+    return out, aviso
 
 
 def intervalos_uniao(intervalos: list[tuple[float, float]]) -> float:
@@ -179,12 +178,17 @@ def main() -> int:
     parser.add_argument("--vao-min", type=float, default=None, help="Vao minimo de rosto entre cheias (padrao: perfil ou 5.0 s)")
     args = parser.parse_args()
 
-    cfg = ler_defaults_perfil(args.perfil)
+    cfg, aviso_perfil = ler_defaults_perfil(args.perfil)
     abertura_min = args.abertura_min if args.abertura_min is not None else cfg.get("abertura_min", 2.0)
     emenda_max = args.emenda_max if args.emenda_max is not None else cfg.get("emenda_max", 0.25)
     vao_min = args.vao_min if args.vao_min is not None else cfg.get("vao_min", 5.0)
 
     dados = json.loads(args.cenas.read_text(encoding="utf-8"))
+    if dados.get("meta_cobertura_min") is None and "meta_cobertura_min" in cfg:
+        dados["meta_cobertura_min"] = cfg["meta_cobertura_min"]
+    if dados.get("meta_cobertura_max") is None and "meta_cobertura_max" in cfg:
+        dados["meta_cobertura_max"] = cfg["meta_cobertura_max"]
+
     rel = analisar_cobertura(
         dados,
         duracao_s=args.duracao,
@@ -192,6 +196,8 @@ def main() -> int:
         emenda_max=emenda_max,
         vao_min=vao_min,
     )
+    if aviso_perfil:
+        rel["aviso_perfil"] = aviso_perfil
     if args.saida:
         args.saida.parent.mkdir(parents=True, exist_ok=True)
         args.saida.write_text(json.dumps(rel, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

@@ -7,8 +7,21 @@ Execute este guia quando `$PERFIL` (`~/.config/producao-video/perfil.md`) ainda 
 ## Regras da entrevista
 
 1. **Diagnóstico silencioso primeiro:** verifique o ambiente antes de perguntar qualquer coisa técnica:
-   - macOS / Linux: `uname -s -m` · `command -v python3 ffmpeg ffprobe node npm mlx_whisper whisper faster-whisper`
-   - Windows (PowerShell): `py --version` ou `python --version` · `Get-Command ffmpeg, ffprobe, node, whisper -ErrorAction SilentlyContinue`
+   - **macOS / Linux:**
+     ```bash
+     PY="$(command -v python3 || command -v python)"
+     uname -s -m && "$PY" --version
+     command -v ffmpeg ffprobe node npm mlx_whisper whisper 2>/dev/null || true
+     "$PY" -c "import faster_whisper; print('faster_whisper OK')" 2>/dev/null || true
+     ffmpeg -hide_banner -encoders 2>/dev/null | grep -E "videotoolbox|nvenc|amf|qsv" | head -n 6 || true
+     ```
+   - **Windows (PowerShell):**
+     ```powershell
+     $py = if (Get-Command py -ErrorAction SilentlyContinue) { "py" } elseif (Get-Command python -ErrorAction SilentlyContinue) { "python" } else { "python3" }
+     & $py --version
+     Get-Command ffmpeg, ffprobe, node, whisper -ErrorAction SilentlyContinue
+     & $py -c "import faster_whisper; print('faster_whisper OK')" 2>$null
+     ```
    - Se `python` ou `ffmpeg` estiver faltando, ajude a instalar antes de continuar.
 2. **Uma rodada por turno — espere a resposta** antes de seguir.
 3. **Perguntas numeradas com `(Recomendado)` em primeiro**, avisando que responder só **`sim`** aceita tudo daquela rodada (ou ele muda só o número que quiser).
@@ -18,7 +31,7 @@ Execute este guia quando `$PERFIL` (`~/.config/producao-video/perfil.md`) ainda 
 
 ## Escolha do caminho (curto ou completo)
 
-- **Caminho A — Configuração rápida (1 rodada, 4 perguntas):** use quando o criador já chegou com uma tarefa direta (ex.: *"decupe esta gravação"* ou *"faz um corte resumido deste vídeo"*). Pergunte só o essencial abaixo, grave `$PERFIL` e vá direto ao vídeo! Vault, Design System e preferências do Modo 2 ficam para a primeira vez que ele pedir animações ou visual customizado.
+- **Caminho A — Configuração rápida (1 rodada, 4 perguntas):** use quando o criador já chegou com uma tarefa direta (ex.: *"decupe esta gravação"* ou *"faz um corte resumido deste vídeo"*). Pergunte só o essencial abaixo, grave `$PERFIL` (com o bloco YAML preenchido) e vá direto ao vídeo! Vault, Design System e preferências do Modo 2 ficam para a primeira vez que ele pedir animações ou visual customizado.
 - **Caminho B — Configuração completa (3 rodadas):** use quando o criador pediu para configurar a skill toda logo na instalação.
 
 ---
@@ -29,11 +42,11 @@ Mostre em 1 linha o que foi detectado na máquina e faça estas 4 perguntas:
 
 1. **Como vamos gerar a transcrição com o tempo exato de cada palavra?** *(recomende a melhor opção disponível na máquina)*
    - **(Recomendado no Mac Apple Silicon)** `mlx-whisper` local (rápido, grátis e offline)
-   - **(Recomendado no Windows/Linux)** `faster-whisper` ou `whisper` local
+   - **(Recomendado no Windows/Linux)** `faster-whisper` (via Python) ou `whisper` CLI local
    - Vou mandar o `.srt` ou `.json` exportado pelo meu editor (DaVinci Resolve / Premiere / CapCut)
 
 2. **Como você prefere receber o resultado?**
-   - **(Recomendado)** Timeline editável (`.fcpxml` / `.edl` para abrir no DaVinci Resolve / Premiere mantendo a qualidade original) **+ prévia MP4 com legenda `.srt`**
+   - **(Recomendado)** Timeline editável (`.fcpxml` para DaVinci Resolve / Final Cut; `.edl` ou tabela para Premiere) **+ prévia MP4 com legenda `.srt`**
    - Só vídeo montado pronto (`MP4` + `.srt`)
    - Só timeline editável (`.fcpxml` / `.edl`)
 
@@ -41,7 +54,7 @@ Mostre em 1 linha o que foi detectado na máquina e faça estas 4 perguntas:
    - **(Recomendado)** Fora patrocínio, cupom/link, CTA de inscrição e vinheta; para cortes sociais, alvo de **60–90 s** (teto 1:45) focado em **1 ideia fechada** e **aprovar o texto corrido antes de montar**
    - Quero outra faixa de duração ou outras exclusões (me diga quais)
 
-4. **Onde você prefere salvar as pastas de trabalho e onde fica sua vault (se tiver)?**
+4. **Onde prefere salvar as pastas de trabalho e quer conectar uma vault/Design System agora?**
    - **(Recomendado)** Trabalhos em `~/Movies/producao-video` *(ou `~/Videos/producao-video` no Windows/Linux)*; **ainda não vou conectar vault/Design System agora** (configuro depois se precisar)
    - Já tenho vault/Design System (me passe o caminho da pasta ou o nome dela)
 
@@ -65,13 +78,13 @@ Mostre em 1 linha o que foi detectado na máquina e pergunte:
    - Só Cortes sociais resumidos (Reels / Shorts / TikTok / X)
 
 3. **Qual editor de vídeo você usa e como quer receber os arquivos?**
-   - **(Recomendado)** **DaVinci Resolve / Premiere / Final Cut** — timeline editável (`.fcpxml` / `.edl`) + prévia MP4 com `.srt` quando útil
+   - **(Recomendado)** **DaVinci Resolve / Final Cut** — timeline `.fcpxml` multi-faixa + prévia MP4 com `.srt` quando útil
+   - **Premiere Pro / CapCut** — `.edl`, tabela de timecodes (ou conversão de `.fcpxml`) + MP4 com `.srt`
    - **Só vídeo montado via FFmpeg** (`MP4` + `.srt`)
-   - **Só timeline editável** (`.fcpxml` / `.edl`)
 
 4. **Como vamos transcrever a fala com tempo por palavra?** *(coloque como recomendada a opção mais fácil para a máquina dele)*
    - **(Recomendado no Mac Apple Silicon)** `mlx-whisper` local
-   - **(Recomendado no Windows/Linux)** `faster-whisper` ou `whisper` local
+   - **(Recomendado no Windows/Linux)** `faster-whisper` (via Python) ou `whisper` local
    - Importar `.srt` / `.json` do meu editor
 
 ### Rodada 2 — Vídeo longo (Decupagem e Animações)
@@ -119,6 +132,6 @@ Mostre em 1 linha o que foi detectado na máquina e pergunte:
 
 ## Fechamento
 
-1. Crie `~/.config/producao-video/` e grave `$PERFIL` a partir de [perfil-modelo.md](perfil-modelo.md) *(ou grave na vault se o criador pediu, deixando `perfil_vault: <caminho>` em `~/.config/producao-video/perfil.md`)*.
+1. Crie `~/.config/producao-video/` e grave `$PERFIL` mantendo o **bloco YAML no topo** de [perfil-modelo.md](perfil-modelo.md) com o `python_cmd` detectado e os valores calibrados *(se o criador quiser guardar o perfil na vault, grave o arquivo completo lá e ponha `perfil_vault: <caminho>` no YAML de `~/.config/producao-video/perfil.md`)*.
 2. Mostre um resumo de até 8 linhas do perfil salvo.
 3. Feche convidando para o primeiro vídeo: *"Tudo salvo em `perfil.md`! Nas próximas vezes já sigo esse padrão direto. Pode arrastar um vídeo aqui pro chat e dizer o que quer fazer (decupar, animar, encaixar B-roll ou fazer corte resumido)."*

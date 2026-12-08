@@ -24,19 +24,24 @@ Fonte única de referência técnica compartilhada pelos 4 modos. Todos os scrip
     --language pt --word-timestamps True \
     --output-format json --output-dir kit --output-name transcricao
   ```
-- **Windows / Linux (`whisper` ou `faster-whisper`):**
+- **Windows / Linux (`whisper` CLI — renomeia `audio16k.json` para `transcricao.json`):**
   ```bash
   whisper kit/audio16k.wav --model turbo --language pt \
-    --word_timestamps True --output_format json --output_dir kit
+    --word_timestamps True --output_format json --output_dir kit \
+    && mv kit/audio16k.json kit/transcricao.json
+  ```
+- **Windows / Linux (`faster-whisper` via Python):**
+  ```bash
+  "$PY" -c "import json; from faster_whisper import WhisperModel; m=WhisperModel('turbo'); segs,_=m.transcribe('kit/audio16k.wav', language='pt', word_timestamps=True); json.dump({'palavras':[{'t':w.word.strip(),'i':w.start,'f':w.end} for s in segs for w in (s.words or [])]}, open('kit/transcricao.json','w',encoding='utf-8'), ensure_ascii=False, indent=2)"
   ```
 
 ---
 
 ## Padrões de ritmo e cobertura
 
-Valores padrão lidos de `$PERFIL` (quando `--perfil "$PERFIL"` é passado aos scripts) e ajustáveis pelo criador:
-- **Bordas (`bordas.py`):** respiro `0.08 s`, silêncio máximo `0.35 s`, deslocamento máximo de extensão `0.18 s` (impede engolir a palavra seguinte).
-- **Ritmo visual (`checar_cobertura.py`):** 1ª tela cheia após `2.0 s` de rosto; entre duas telas cheias, emenda colada (`≤ 0.25 s`) ou `≥ 5.0 s` de rosto (overlays contam como rosto); sem sobreposição, sem bloco proibido e aviso quando duas cenas vizinhas repetem o mesmo `layout`.
+Valores padrão lidos do bloco YAML de `$PERFIL` (via `perfil_cfg.py`, seguindo `perfil_vault` quando preenchido) e ajustáveis pelo criador:
+- **Bordas (`bordas.py --perfil "$PERFIL"`):** `respiro_s: 0.08`, `silencio_max_s: 0.35`, `deslocamento_max_s: 0.18`.
+- **Ritmo visual (`checar_cobertura.py --perfil "$PERFIL"`):** `abertura_min_s: 2.0`, `emenda_max_s: 0.25`, `vao_min_s: 5.0`, `meta_cobertura_min: 0.30`, `meta_cobertura_max: 0.55` (overlays contam como rosto; aviso quando duas cenas vizinhas repetem o mesmo `layout`).
 
 ---
 
@@ -84,8 +89,8 @@ Valores padrão lidos de `$PERFIL` (quando `--perfil "$PERFIL"` é passado aos s
 ```json
 {
   "slug": "nome-do-video",
-  "meta_cobertura_min": 0.25,
-  "meta_cobertura_max": 0.65,
+  "meta_cobertura_min": 0.30,
+  "meta_cobertura_max": 0.55,
   "blocos_proibidos": [
     {"inicio": 180.0, "fim": 225.0, "motivo": "patrocinio"}
   ],
@@ -118,16 +123,17 @@ Valores padrão lidos de `$PERFIL` (quando `--perfil "$PERFIL"` é passado aos s
 
 ---
 
-## Mapa dos 7 scripts em `$SKILL_DIR/scripts/`
+## Mapa dos scripts em `$SKILL_DIR/scripts/`
 
 | Script | Função | Modos |
 |---|---|---|
+| `perfil_cfg.py` | Módulo compartilhado: lê YAML frontmatter do `perfil.md` e segue ponteiro `perfil_vault` | 1–4 |
 | `tentativas.py` | Detecta retomadas (4+ palavras repetidas em 75 s) marcando a última como recomendada | 1 |
 | `bordas.py` | Mede RMS 20 ms, corrige bordas dentro de `--deslocamento-max` e gera `lista-escuta.md` | 1, 4 |
-| `checar_cobertura.py` | Valida ritmo, vãos curtos, layouts vizinhos e blocos proibidos (lê `--perfil`) | 2, 3 |
-| `projetar_apoios.py` | Lê timeline viva (`.fcpxml` + transcrição, ou `.srt`), casa cada `fala_ancora` e gera `plano-apoios.json` + `plano-vivo.json` | 3 |
+| `checar_cobertura.py` | Valida ritmo, vãos curtos, layouts, blocos proibidos e meta de cobertura (lê `--perfil`) | 2, 3 |
+| `projetar_apoios.py` | Lê timeline viva (`.fcpxml` com timecode de câmera + transcrição, ou `.srt`), casa cada `fala_ancora` e gera `plano-apoios.json` + `tabela-apoios.md` | 3 |
 | `montar.py` | Monta MP4 (`16x9`, `9x16-crop`, `9x16-enquadrado`) com micro-fades, `-14 LUFS` e `.srt` inteligente | 1, 4 |
-| `exportar_edl.py` | Exporta FCPXML 1.9 válido (multi-faixa V1+V3+V4, falha se faltar apoio) e EDL CMX 3600 (com Drop-Frame exato em 29,97) | 1, 3, 4 |
+| `exportar_edl.py` | Exporta FCPXML 1.9 válido (novo ou `--fcpxml-base` preservando gaps/overlays manuais) e EDL Drop-Frame 29,97 | 1, 3, 4 |
 | `qa_quadros.py` | Gera `folha-qa.png`, detecta pretos, desenha zonas 9:16 e mede transparência real (ProRes 4444 / RGBA / WebM VP9 `alpha_mode=1`) | 2, 3, 4 |
 
 ---
@@ -138,4 +144,4 @@ Valores padrão lidos de `$PERFIL` (quando `--perfil "$PERFIL"` é passado aos s
 2. **Projeto nomeado:** trabalhe sempre num projeto salvo com nome (evite `"Untitled Project"`).
 3. **Timeline própria:** importe ensaios ou cortes sociais numa timeline separada (`Corte - <slug>`).
 4. **Mídia regravada:** salve renders revisados com versão nova (`v2`) em vez de sobrescrever o mesmo arquivo enquanto o editor está aberto.
-5. **Ajustes manuais preservados:** em revisões, releia a timeline viva (`.fcpxml`) antes de reprojetar apoios.
+5. **Ajustes manuais preservados:** no Modo 3, exporte o `.fcpxml` atual e rode `exportar_edl.py --fcpxml-base` sobre uma cópia dele.

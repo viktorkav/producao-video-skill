@@ -1,6 +1,19 @@
+---
+perfil_vault: ""
+python_cmd: "python3"
+respiro_s: 0.08
+silencio_max_s: 0.35
+deslocamento_max_s: 0.18
+abertura_min_s: 2.0
+emenda_max_s: 0.25
+vao_min_s: 5.0
+meta_cobertura_min: 0.30
+meta_cobertura_max: 0.55
+---
+
 # Perfil do Criador — Produção de Vídeo
 
-> Local padrão: `~/.config/producao-video/perfil.md` (compartilhado entre todos os agentes de IA e preservado em atualizações da skill). Pode ser editado à mão a qualquer momento.
+> Local padrão: `~/.config/producao-video/perfil.md` (compartilhado entre todos os agentes e preservado em atualizações). Os scripts leem automaticamente o bloco YAML acima (e seguem `perfil_vault` se preenchido).
 
 ## Vault e Design System do criador
 - **Caminho da vault:** `<caminho ou "não configurada">`
@@ -10,23 +23,19 @@
 
 ## Ambiente e ferramentas
 - **Sistema operacional:** `<macOS / Windows / Linux>`
-- **Comando Python:** `<python3 | py | python>`
 - **Encoder de hardware:** `<videotoolbox / nvenc / qsv / software>`
 - **Motor de transcrição:** `<mlx-whisper / faster-whisper / whisper / importar do editor>`
-- **Editor de vídeo:** `<DaVinci Resolve / Premiere / Final Cut / CapCut / só FFmpeg>`
+- **Editor de vídeo:** `<DaVinci Resolve / Final Cut / Premiere / CapCut / só FFmpeg>`
 - **Pasta padrão de trabalho:** `<~/Movies/producao-video ou ~/Videos/producao-video>`
 - **Ferramenta de animação:** `<Remotion / HTML-FFmpeg / não definida>`
 - **Pasta do projeto Remotion:** `<caminho ou "não definida">`
 
 ## Modo 1 — Decupagem (vídeos longos)
 - **Estilo de gravação:** `<última tentativa completa vence | roteiro estrito | conversa livre>`
-- **Respiro nas bordas:** `0.08 s` · **Silêncio máximo na borda:** `0.35 s` · **Deslocamento máximo:** `0.18 s`
 - **Saída preferida:** `<FCPXML + EDL | MP4 prévia | ambos>`
 
 ## Modos 2 e 3 — Animações, B-roll e Timeline
 - **Aprovar 1 peça piloto antes do lote:** `<sim | não>`
-- **Cobertura visual alvo (vídeo longo):** `<30%–55%>`
-- **Regra de ritmo:** 1ª tela cheia após `2.0 s` de rosto; entre telas cheias, emenda colada (≤ `0.25 s`) ou ≥ `5.0 s` de rosto.
 - **Peças fixas do canal (opcional, caminhos locais):** `<nenhuma>`
 
 ## Modo 4 — Cortes Sociais / Resumos
@@ -47,5 +56,5 @@
 - `<termo errado>` → `<termo certo>`
 
 ## Regras aprendidas do canal
-- Toda frase no corte precisa fechar pensamento e gramática, sem depender de contexto cortado.
+- Toda frase no corte fecha pensamento e gramática, sem depender de contexto cortado.
 - Destaques visuais entram apenas para reforçar a tese central.

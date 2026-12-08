@@ -1,63 +1,70 @@
-# Corte Resumo — Skill de IA para transformar vídeos longos em cortes fechados
+# Produção de Vídeo — Skill completa de pós-produção para agentes de IA
 
-Uma skill pronta para qualquer agente de IA (**Claude Code, Codex, Antigravity, Cursor** e compatíveis) transformar vídeos longos — ou trechos renderizados sem música — em cortes resumidos para **Reels, Shorts, TikTok ou X**, **sem frases abertas, sem destacar coisas irrelevantes e sem ficar perdido em 2:41**.
+Uma skill única e **neutra em identidade visual** para qualquer agente de IA (**Claude Code, Codex, Antigravity, Cursor** e compatíveis) cobrir as 4 etapas da pós-produção de um canal:
 
-Foi projetada para rodar muito bem mesmo em **modelos intermediários** (como Sonnet / Sol), sem gastar cota com modelos pesados: o agente divide o pensamento editorial em etapas curtas e deixa as contas exatas (forma de onda, micro-fades, volume `-14 LUFS`, quebra de legenda, timeline editável e conferência visual) para scripts prontos em Python + `ffmpeg`.
+1. **Decupagem de vídeo longo:** limpa erros de gravação, frases repetidas (retomadas) e pausas mortas, mede os cortes direto na forma de onda e entrega a timeline pronta + **lista de escuta** só com os cortes arriscados.
+2. **Animar vídeo longo:** cria animações e gráficos lendo **o Design System da sua própria vault** (cores, fontes e regras do seu canal), sempre validando **1 peça piloto** antes de gerar o lote inteiro e checando o ritmo de cobertura.
+3. **B-roll, animações e fechamento na timeline:** encaixa suas animações, overlays transparentes e B-rolls na timeline viva (respeitando cortes manuais que você já fez) em faixas organizadas (`.fcpxml` / `.edl` para DaVinci Resolve, Premiere ou Final Cut) + conferência visual.
+4. **Cortes sociais / resumos (Reels, Shorts, TikTok e X):** transforma vídeos longos (ou trechos sem música) em cortes fechados de 60–90 s **sem frases abertas, sem destacar o que não importa e sem virar um corte de 2:40 perdido**.
+
+Foi projetada para rodar muito bem mesmo em **modelos intermediários** (como Sonnet / Sol), sem queimar cota em modelos pesados: quebra as decisões em passos curtos e joga a parte matemática/técnica para scripts prontos em Python padrão + `ffmpeg`.
 
 ---
 
 ## Como instalar (jeito mais fácil — 1 prompt só!)
 
-Você **não** precisa saber mexer em terminal nem instalar arquivos na mão.
+Você **não** precisa mexer em terminal nem copiar pasta na mão.
 Abra seu agente de IA (Claude Code, Codex, Antigravity, Cursor, etc.) e **cole exatamente esta mensagem**:
 
 ```text
-Acesse https://github.com/viktorkav/corte-resumo-skill, leia o README.md e siga o roteiro da seção "Para o Agente de IA" para instalar a skill corte-resumo na minha máquina, conferir se falta algum programa, rodar o teste de verificação e já começar a entrevista de configuração comigo. Explique tudo de forma simples porque sou iniciante.
+Acesse https://github.com/viktorkav/producao-video-skill, leia o README.md e siga o roteiro da seção "Para o Agente de IA" para instalar a skill producao-video na minha máquina, conferir se falta algum programa, rodar o teste de verificação e já começar a entrevista de configuração comigo (inclusive conectando minha vault e meu Design System). Explique tudo de forma simples porque sou iniciante.
 ```
 
-Só isso! O próprio agente vai baixar, instalar no lugar certo, conferir o que falta no seu computador e começar 3 rodadas rápidas de perguntas pra deixar a skill com a cara do seu canal.
-
----
-
-## O que essa skill faz (e por que resolve os erros comuns)
-
-| Problema comum com IA | Como a `corte-resumo` resolve |
-|---|---|
-| **Vídeo grande vira um corte de 2:40 perdido** | Nunca tenta resumir tudo de uma vez. Primeiro faz um **mapa de blocos (por partes)** e escolhe **1 única ideia/tese fechada**. |
-| **Frases ficam abertas, sem conclusão** | Antes de cortar 1 quadro de vídeo, monta o **texto corrido do corte** e roda um **Portão Editorial de 5 travas** (zero frase aberta, zero `"isso aí"` sem contexto, sentido fiel). Você aprova o texto em 30 segundos antes de renderizar. |
-| **Destaca coisas que não são importantes** | Usa um **orçamento rígido de destaques/B-roll** (ex.: máx. 2–4 no corte inteiro), só liberado para número-chave, prova visual, contraste ou conclusão. |
-| **Corte seco comendo fim de palavra ou vazando `"e..."`** | Nunca confia só no tempo do Whisper: o script `bordas.py` mede a **forma de onda real** a cada `20 ms`, ajusta os cortes no silêncio certo e entrega uma **lista de escuta** só com os 2 ou 3 cortes arriscados e o minuto exato pra você conferir de ouvido. |
-| **Quero continuar editando no DaVinci Resolve / Premiere** | Além do MP4 pronto (`-14 LUFS` + `.srt` inteligente), exporta **`.fcpxml` e `.edl`** com todos os cortes limpos e marcadores de função (`GANCHO`, `PROVA`, `CONCLUSAO`) e de destaque — zero perda de qualidade. |
-| **Cada canal tem um jeito** | Na **1ª execução**, faz uma entrevista curta em 3 rodadas e grava tudo no seu `perfil.md`. A cada revisão futura, aprende suas regras novas. |
+Pronto! O próprio agente baixa, instala no lugar certo, testa tudo na sua máquina e conduz **3 rodadas rápidas de perguntas** (onde você pode responder só `"sim"` pras recomendações) pra deixar a skill calibrada pro seu canal e pro seu Design System.
 
 ---
 
 ## Como usar no dia a dia (depois de instalada)
 
-Depois da 1ª configuração, você não precisa repetir as perguntas. Exemplos de prompts simples:
+Depois da 1ª configuração, o agente já conhece sua vault, seu Design System e suas regras. É só mandar o arquivo (ou arrastar pro chat) e dizer qual etapa quer:
 
-- **Fazer um corte de um vídeo (arraste o arquivo pro chat ou cole o caminho):**
+- **1) Decupar gravação bruta de vídeo longo:**
   ```text
-  Usa a skill corte-resumo nesse vídeo: /caminho/do/meu-video.mp4
+  Usa a skill producao-video (Modo 1 - Decupagem) nessa gravação bruta: /caminho/da/gravacao.mp4
   ```
-- **Já dizendo qual parte/assunto você quer focar:**
+- **2) Criar animações usando o Design System da sua vault:**
   ```text
-  Usa a skill corte-resumo nesse vídeo: /caminho/do/meu-video.mp4 — quero focar só na parte em que eu comparo os dois resultados.
+  Usa a skill producao-video (Modo 2 - Animar) nesse vídeo decupado. Quero validar o piloto primeiro usando o Design System da minha vault.
   ```
-- **Pedir ajuste depois da entrega:**
+- **3) Encaixar animações e B-roll na timeline:**
   ```text
-  Na revisão do corte: tira o trecho 2 porque ficou repetitivo e corta o final em 0:54 logo depois da conclusão.
+  Usa a skill producao-video (Modo 3 - B-roll e Timeline) para montar a timeline com os apoios prontos da pasta /caminho/do/projeto.
   ```
-- **Mudar suas preferências depois:**
+- **4) Fazer corte resumido para Reels / Shorts / TikTok / X:**
   ```text
-  Usa a skill corte-resumo para atualizar meu perfil.md.
+  Usa a skill producao-video (Modo 4 - Cortes Sociais) nesse vídeo: /caminho/do/video.mp4
   ```
+- **Pedir ajuste depois de qualquer entrega:**
+  ```text
+  Na revisão: corta o trecho 2 porque ficou repetitivo e ajusta o final em 0:54 logo depois da conclusão.
+  ```
+
+---
+
+## Por que ela evita as maiores dores da pós-produção com IA
+
+| Dor comum | Como a `producao-video` resolve |
+|---|---|
+| **Decupagem deixa frases repetidas ou engole fim de palavra** | `tentativas.py` acha todas as retomadas ("última tentativa completa vence") e `bordas.py` mede o áudio real a cada `20 ms`, gerando uma `lista-escuta.md` com os poucos cortes que merecem ouvido humano. |
+| **Animação fica fora do estilo do canal ou quebra o ritmo** | Lê o **Design System da sua vault**, valida **1 peça piloto** antes do lote inteiro e usa `checar_cobertura.py` para barrar telas cheias cedo demais, vãos curtos de rosto (`0,3–4,9 s`), layouts repetidos e sobreposição em patrocínio/CTA. |
+| **Overlay tampa o apresentador ou B-roll quebra a timeline** | `qa_quadros.py --exigir-alfa` barra overlay sem canal alfa real e `exportar_edl.py --apoios` exporta FCPXML multi-faixa (V1 A-roll + V3 telas cheias + V4 overlays) preservando seus arquivos originais intactos. |
+| **Resumo de vídeo grande fica com 2:41 perdido e frases abertas** | Mapeia o vídeo grande em blocos (por partes), escolhe **1 única tese fechada** e exige passar num **Portão Editorial de 5 travas** (zero frase aberta, zero `"isso aí"` solto, orçamento rígido de destaques) antes de montar. |
 
 ---
 
 ## Para o Agente de IA: siga exatamente este roteiro de instalação
 
-> **Atenção, agente:** o usuário pode ser iniciante em IA agêntica e terminal. Fale sempre em **português simples**, sem jargão desnecessário, explicando em 1 frase o que você está fazendo em cada etapa.
+> **Atenção, agente:** o usuário pode ser iniciante em IA agêntica e terminal. Fale sempre em **português simples**, sem jargão desnecessário, explicando em 1 frase o que você está fazendo em cada passo.
 
 Execute estes 5 passos na ordem:
 
@@ -67,27 +74,27 @@ Execute estes 5 passos na ordem:
    - Claude Code: `~/.claude/skills/`
    - Codex / Antigravity / OpenCode / padrão compartilhado: `~/.agents/skills/`
    - Cursor (se estiver num projeto Cursor): `.cursor/skills/`
-2. Instale em `~/.agents/skills/corte-resumo` **e**, se existir `~/.claude/` (ou se você for o Claude Code), também em `~/.claude/skills/corte-resumo` (cópia ou symlink). Se o agente usar outro diretório de skills, instale nele também.
+2. Instale em `~/.agents/skills/producao-video` **e**, se existir `~/.claude/` (ou se você for o Claude Code), também em `~/.claude/skills/producao-video` (cópia ou symlink). Se o agente usar outro diretório de skills, instale nele também.
 
 ### 2. Baixar a skill sem apagar `perfil.md` existente
 
 ```bash
 # Exemplo macOS / Linux (adapte para PowerShell no Windows se necessário)
 TMP_DIR="$(mktemp -d)"
-git clone --depth 1 https://github.com/viktorkav/corte-resumo-skill.git "$TMP_DIR/repo"
+git clone --depth 1 https://github.com/viktorkav/producao-video-skill.git "$TMP_DIR/repo"
 
-# Escolha o destino adequado (ex.: ~/.claude/skills/corte-resumo ou ~/.agents/skills/corte-resumo)
-DEST="$HOME/.agents/skills/corte-resumo"
+# Escolha o destino adequado (ex.: ~/.agents/skills/producao-video e/ou ~/.claude/skills/producao-video)
+DEST="$HOME/.agents/skills/producao-video"
 mkdir -p "$DEST"
 
 # Se já existir um perfil.md do usuário, preserve-o!
 [ -f "$DEST/perfil.md" ] && cp "$DEST/perfil.md" "$TMP_DIR/perfil.md.bak"
-cp -R "$TMP_DIR/repo/skills/corte-resumo/." "$DEST/"
+cp -R "$TMP_DIR/repo/skills/producao-video/." "$DEST/"
 [ -f "$TMP_DIR/perfil.md.bak" ] && mv "$TMP_DIR/perfil.md.bak" "$DEST/perfil.md"
 rm -rf "$TMP_DIR"
 ```
 
-*(Se o `git` não estiver instalado, baixe o ZIP em `https://github.com/viktorkav/corte-resumo-skill/archive/refs/heads/main.zip`, extraia `skills/corte-resumo/` para o destino e preserve `perfil.md` se já existir.)*
+*(Se o `git` não estiver instalado, baixe o ZIP em `https://github.com/viktorkav/producao-video-skill/archive/refs/heads/main.zip`, extraia `skills/producao-video/` para o destino e preserve `perfil.md` se já existir.)*
 
 ### 3. Conferir dependências na máquina
 
@@ -97,52 +104,57 @@ Rode a checagem abaixo e traduza o resultado em português simples pro usuário:
 python3 --version
 ffmpeg -version | head -n 1
 ffprobe -version | head -n 1
-command -v mlx_whisper faster-whisper whisper 2>/dev/null || echo "SEM_WHISPER_CLI"
+command -v node npm mlx_whisper faster-whisper whisper 2>/dev/null || echo "OPCIONAIS_NAO_DETECTADOS"
 ```
 
-- **`python3` e `ffmpeg`/`ffprobe` são obrigatórios** (os scripts da skill usam apenas a biblioteca padrão do Python — nenhum `pip install` é necessário para rodar `bordas.py`, `montar.py`, `exportar_edl.py` e `qa_quadros.py`).
+- **`python3` e `ffmpeg`/`ffprobe` são obrigatórios** (todos os scripts usam apenas a biblioteca padrão do Python — nenhum `pip install` é obrigatório para rodar os 6 scripts da skill).
   - Se faltar no **macOS**: ajude a instalar com `brew install ffmpeg python3`.
   - Se faltar no **Windows**: ajude a instalar com `winget install Gyan.FFmpeg` e `winget install Python.Python.3.12`.
   - Se faltar no **Linux**: ajude a instalar via `sudo apt install -y ffmpeg python3` (ou gerenciador equivalente).
-- **Motor de transcrição (`mlx-whisper` / `faster-whisper` / `whisper`):** é opcional se o usuário já exportar `.srt`/`.json` do DaVinci Resolve/Premiere/CapCut; se ele quiser transcrever automaticamente, ofereça instalar a melhor opção para a máquina dele na Rodada 2 do onboarding.
+- **`node`/`npm`** (só necessário se o usuário escolher Remotion para o Modo 2) e **Whisper local** (`mlx-whisper`, `faster-whisper` ou `whisper`) são opcionais e serão definidos na entrevista.
 
 ### 4. Rodar o teste automático de verificação
 
-Execute o teste embutido para comprovar que `bordas.py`, `montar.py`, `exportar_edl.py` e `qa_quadros.py` funcionam na máquina do usuário:
+Execute a suíte de testes embutida para comprovar que todos os 6 scripts funcionam na máquina do usuário:
 
 ```bash
 python3 -m unittest discover -s "$DEST/scripts/testes" -v
 ```
 
-Todos os testes devem passar (`OK`). Se algum falhar, diagnostique e resolva antes de avançar.
+Todos os 6 testes devem passar (`OK`). Se algum falhar, diagnostique e corrija antes de avançar.
 
 ### 5. Iniciar imediatamente a configuração (Onboarding)
 
 Assim que a instalação e os testes passarem:
 1. Leia `$DEST/SKILL.md` e `$DEST/references/onboarding.md`.
-2. Se ainda não existir `$DEST/perfil.md`, **não pare só dizendo "instalado"!** Já dê as boas-vindas em português simples, diga que os testes passaram e **comece a Rodada 1 da entrevista de configuração** (`references/onboarding.md`), lembrando que ele pode responder só `sim` para aceitar as opções recomendadas.
+2. Se ainda não existir `$DEST/perfil.md`, **não pare só dizendo "instalado"!** Já dê as boas-vindas em português simples, diga que os 6 testes passaram e **comece a Rodada 1 da entrevista de configuração** (`references/onboarding.md`), perguntando pela vault/Design System dele e lembrando que ele pode responder só `sim` para aceitar as opções recomendadas.
 
 ---
 
 ## Estrutura do repositório
 
 ```text
-skills/corte-resumo/
-├── SKILL.md                      # Fluxo principal (Passos 0 a 6 + Revisão)
+skills/producao-video/
+├── SKILL.md                          # Roteador principal + regras universais
 ├── references/
-│   ├── onboarding.md             # Entrevista de 1ª execução em 3 rodadas
-│   ├── editorial.md              # Mapa de blocos, arco fechado e Portão Editorial (5 travas)
-│   ├── edicao-e-qa.md            # Bordas, FFmpeg, FCPXML/EDL, DaVinci Resolve e zonas seguras
-│   └── perfil-modelo.md          # Modelo do perfil.md salvo na 1ª execução
+│   ├── onboarding.md                 # Entrevista de 1ª execução (conecta vault + Design System)
+│   ├── decupagem.md                  # Modo 1: gravação bruta → timeline limpa + lista de escuta
+│   ├── animar.md                     # Modo 2: animações neutras lendo o Design System da vault
+│   ├── broll-timeline.md             # Modo 3: encaixe de apoios/overlays na timeline viva + QA
+│   ├── cortes-sociais.md             # Modo 4: resumos fechados para Reels, Shorts, TikTok e X
+│   ├── esquemas-e-scripts.md         # Formatos JSON, transcrição e protocolo DaVinci Resolve
+│   └── perfil-modelo.md              # Modelo do perfil.md salvo na 1ª execução
 └── scripts/
-    ├── bordas.py                 # Medição RMS 20 ms, ajuste automático no silêncio e lista-escuta.md
-    ├── montar.py                 # Montagem MP4 (-14 LUFS, micro-fades) e legenda.srt inteligente
-    ├── exportar_edl.py           # Exporta FCPXML 1.9 e EDL (CMX 3600) com marcadores
-    ├── qa_quadros.py             # Extrai quadros críticos, detecta pretos e gera folha-qa.png
+    ├── tentativas.py                 # Detecta frases repetidas / retomadas na gravação bruta
+    ├── bordas.py                     # Medição RMS 20 ms, ajuste no silêncio e lista-escuta.md
+    ├── checar_cobertura.py           # Valida ritmo, vãos curtos, layouts e blocos proibidos
+    ├── montar.py                     # Montagem MP4 (-14 LUFS, micro-fades) e legenda.srt inteligente
+    ├── exportar_edl.py               # Exporta FCPXML 1.9 (multi-faixa V1+V3+V4) e EDL CMX 3600
+    ├── qa_quadros.py                 # Folha de QA visual, quadros pretos, zonas 9:16 e checagem alfa
     └── testes/
-        └── test_pipeline.py      # Testes automáticos end-to-end
+        └── test_pipeline.py          # 6 testes automáticos end-to-end
 ```
 
 ## Licença
 
-MIT — baseado em práticas extraídas do fluxo de produção do canal [ViktorKav](https://www.youtube.com/@VKav).
+MIT

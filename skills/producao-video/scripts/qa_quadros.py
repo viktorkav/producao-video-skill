@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Extrai quadros criticos do corte montado, detecta quadros pretos e monta folha-qa.png.
+"""Extrai quadros criticos do video, detecta quadros pretos, checa alfa e monta folha-qa.png.
 
 Usa apenas Python 3 padrao + `ffmpeg`/`ffprobe`.
 
 Uso:
-  python3 qa_quadros.py entrega/corte.mp4 --saida work/qa [--plano work/plano.json] [--zonas]
+  python3 qa_quadros.py entrega/corte.mp4 --saida work/qa
+                        [--plano work/plano.json] [--zonas] [--exigir-alfa]
 """
 from __future__ import annotations
 
@@ -25,17 +26,21 @@ def ffprobe_video(mp4: Path) -> dict[str, Any]:
         "-select_streams",
         "v:0",
         "-show_entries",
-        "stream=width,height,r_frame_rate:format=duration",
+        "stream=width,height,r_frame_rate,pix_fmt:format=duration",
         "-of",
         "json",
         str(mp4),
     ]
     data = json.loads(subprocess.check_output(cmd, text=True))
     s = (data.get("streams") or [{}])[0]
+    pix_fmt = str(s.get("pix_fmt") or "")
+    tem_alfa = bool(re.match(r"^(yuva|rgba|argb|abgr|bgra|gbrap|ya\d)", pix_fmt))
     return {
         "width": int(s.get("width", 1920)),
         "height": int(s.get("height", 1080)),
         "fps": s.get("r_frame_rate", "30/1"),
+        "pix_fmt": pix_fmt,
+        "tem_alfa": tem_alfa,
         "duration": float(data.get("format", {}).get("duration", 0.0)),
     }
 
@@ -88,13 +93,11 @@ def calcular_instantes(duracao: float, plano: dict[str, Any] | None) -> list[tup
                         brutos.append((meio, f"destaque-{d.get('tipo', 'visual')}"))
             cursor += dur
     else:
-        # Sem plano: amostra 6 pontos igualmente espacados
         for k in range(1, 5):
             brutos.append((duracao * k / 5.0, f"amostra-{k}"))
 
     brutos.append((max(0.05, duracao - 0.5), "fim"))
 
-    # Limita ao intervalo valido e deduplica pontos muito proximos (< 0.35 s)
     ordenados = sorted(
         [(round(max(0.05, min(max(0.05, duracao - 0.05), t)), 2), mot) for t, mot in brutos],
         key=lambda x: x[0],
@@ -111,6 +114,7 @@ def extrair_qa(
     saida: Path,
     plano: dict[str, Any] | None = None,
     zonas: bool = False,
+    exigir_alfa: bool = False,
 ) -> dict[str, Any]:
     meta = ffprobe_video(mp4)
     duracao = meta["duration"]
@@ -120,7 +124,6 @@ def extrair_qa(
     instantes = calcular_instantes(duracao, plano)
     largura_thumb = 360 if vertical else 480
 
-    # Filtros de zonas seguras de Reels/Shorts/TikTok quando vertical + --zonas
     vf_base = f"scale={largura_thumb}:-2"
     if vertical and zonas:
         vf_base += (
@@ -185,10 +188,14 @@ def extrair_qa(
         )
         lista_txt.unlink(missing_ok=True)
 
-    pretos = detectar_pretos(mp4)
+    pretos = [] if exigir_alfa else detectar_pretos(mp4)
+    alfa_ok = (not exigir_alfa) or meta["tem_alfa"]
     resumo = {
-        "mp4": str(mp4),
+        "arquivo": str(mp4),
         "dimensoes": f"{meta['width']}x{meta['height']}",
+        "pix_fmt": meta["pix_fmt"],
+        "tem_alfa": meta["tem_alfa"],
+        "alfa_ok": alfa_ok,
         "vertical": vertical,
         "duracao_s": round(duracao, 2),
         "zonas_desenhadas": bool(vertical and zonas),
@@ -201,17 +208,19 @@ def extrair_qa(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Gera folha-qa.png com quadros criticos e deteccao de quadros pretos.")
-    parser.add_argument("mp4", type=Path, help="Video montado para conferencia")
+    parser = argparse.ArgumentParser(description="Gera folha-qa.png, detecta pretos e checa canal alfa.")
+    parser.add_argument("mp4", type=Path, help="Video ou overlay para conferencia")
     parser.add_argument("--plano", type=Path, default=None, help="plano.json opcional para mirar emendas e destaques")
     parser.add_argument("--saida", type=Path, required=True, help="Pasta de saida do QA")
     parser.add_argument("--zonas", action="store_true", help="Desenha zonas seguras de Reels/Shorts/TikTok em videos 9:16")
+    parser.add_argument("--exigir-alfa", action="store_true", help="Reprova se o arquivo nao tiver canal alfa (overlays)")
     args = parser.parse_args()
 
     plano = json.loads(args.plano.read_text(encoding="utf-8")) if args.plano and args.plano.exists() else None
-    resumo = extrair_qa(args.mp4, args.saida, plano=plano, zonas=args.zonas)
+    resumo = extrair_qa(args.mp4, args.saida, plano=plano, zonas=args.zonas, exigir_alfa=args.exigir_alfa)
     print(json.dumps(resumo, ensure_ascii=False, indent=2))
-    return 1 if resumo["quadros_pretos"] else 0
+    falhou = bool(resumo["quadros_pretos"]) or (not resumo["alfa_ok"])
+    return 1 if falhou else 0
 
 
 if __name__ == "__main__":

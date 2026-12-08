@@ -315,6 +315,180 @@ class PipelineTest(unittest.TestCase):
         self.assertIn("Essa legenda veio direto do editor\n", srt_out)
         self.assertIn("de video.\n", srt_out)
 
+    def test_tentativas_detecta_retomadas_e_marca_ultima(self) -> None:
+        transc_path = self.root / "retomadas.json"
+        palavras = [
+            {"t": "Hoje", "i": 1.0, "f": 1.3},
+            {"t": "vamos", "i": 1.3, "f": 1.6},
+            {"t": "testar", "i": 1.6, "f": 2.0},
+            {"t": "essa", "i": 2.0, "f": 2.3},
+            {"t": "ferramenta", "i": 2.3, "f": 2.8},
+            {"t": "opa", "i": 3.0, "f": 3.3},
+            {"t": "de", "i": 3.4, "f": 3.6},
+            {"t": "novo", "i": 3.6, "f": 4.0},
+            {"t": "Hoje", "i": 5.0, "f": 5.3},
+            {"t": "vamos", "i": 5.3, "f": 5.6},
+            {"t": "testar", "i": 5.6, "f": 6.0},
+            {"t": "essa", "i": 6.0, "f": 6.3},
+            {"t": "ferramenta", "i": 6.3, "f": 6.8},
+            {"t": "completa.", "i": 6.8, "f": 7.4},
+        ]
+        transc_path.write_text(json.dumps({"palavras": palavras}), encoding="utf-8")
+        out_path = self.root / "tentativas.json"
+
+        subprocess.run(
+            [sys.executable, str(SCRIPTS_DIR / "tentativas.py"), str(transc_path), "--saida", str(out_path)],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        rel = json.loads(out_path.read_text(encoding="utf-8"))
+        self.assertEqual(rel["total_grupos"], 1)
+        tents = rel["grupos"][0]["tentativas"]
+        self.assertEqual(len(tents), 2)
+        self.assertFalse(tents[0]["recomendada"])
+        self.assertTrue(tents[1]["recomendada"])
+        self.assertAlmostEqual(tents[1]["inicio_s"], 5.0, delta=0.1)
+
+    def test_checar_cobertura_reprova_erros_e_aprova_ritmo_limpo(self) -> None:
+        ruim_path = self.root / "cenas-ruim.json"
+        ruim = {
+            "blocos_proibidos": [{"inicio": 30.0, "fim": 40.0, "motivo": "patrocinio"}],
+            "cenas": [
+                {"id": "C01", "tipo": "tela-cheia", "layout": "grafico", "inicio": 0.8, "fim": 6.0},
+                {"id": "C02", "tipo": "tela-cheia", "layout": "grafico", "inicio": 8.0, "fim": 14.0},
+                {"id": "C03", "tipo": "overlay", "layout": "numero", "inicio": 32.0, "fim": 35.0},
+            ],
+        }
+        ruim_path.write_text(json.dumps(ruim), encoding="utf-8")
+        res_ruim = subprocess.run(
+            [sys.executable, str(SCRIPTS_DIR / "checar_cobertura.py"), str(ruim_path), "--duracao", "60"],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(res_ruim.returncode, 1)
+        rel_ruim = json.loads(res_ruim.stdout)
+        regras_err = {e["regra"] for e in rel_ruim["erros"]}
+        self.assertIn("primeira_cheia_cedo", regras_err)
+        self.assertIn("vao_curto_rosto", regras_err)
+        self.assertIn("bloco_proibido", regras_err)
+        self.assertTrue(any(a["regra"] == "layout_repetido" for a in rel_ruim["avisos"]))
+
+        bom_path = self.root / "cenas-bom.json"
+        bom = {
+            "cenas": [
+                {"id": "C01", "tipo": "tela-cheia", "layout": "grafico", "inicio": 2.5, "fim": 10.0},
+                {"id": "C02", "tipo": "overlay", "layout": "numero", "inicio": 12.0, "fim": 14.0},
+                {"id": "C03", "tipo": "tela-cheia", "layout": "comparacao", "inicio": 16.0, "fim": 24.0},
+            ]
+        }
+        bom_path.write_text(json.dumps(bom), encoding="utf-8")
+        res_bom = subprocess.run(
+            [sys.executable, str(SCRIPTS_DIR / "checar_cobertura.py"), str(bom_path), "--duracao", "60"],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(res_bom.returncode, 0, res_bom.stdout)
+
+    def test_fcpxml_multifaixa_e_qa_exigir_alfa(self) -> None:
+        # Cria um overlay sintetico com canal alfa real (qtrle / rgba) e testa --exigir-alfa
+        overlay_mov = self.root / "overlay-alfa.mov"
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=red@0.5:s=640x360:r=30:d=1.5,format=rgba",
+                "-c:v",
+                "png",
+                str(overlay_mov),
+            ],
+            check=True,
+        )
+
+        # MP4 opaco deve reprovar em --exigir-alfa
+        res_opaco = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPTS_DIR / "qa_quadros.py"),
+                str(self.midia),
+                "--saida",
+                str(self.root / "qa-opaco"),
+                "--exigir-alfa",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(res_opaco.returncode, 1)
+        self.assertFalse(json.loads(res_opaco.stdout)["alfa_ok"])
+
+        # MOV com alfa deve aprovar em --exigir-alfa
+        res_alfa = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPTS_DIR / "qa_quadros.py"),
+                str(overlay_mov),
+                "--saida",
+                str(self.root / "qa-alfa"),
+                "--exigir-alfa",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(res_alfa.returncode, 0, res_alfa.stdout + res_alfa.stderr)
+        self.assertTrue(json.loads(res_alfa.stdout)["alfa_ok"])
+
+        # FCPXML multi-faixa com V1 + V3 (tela-cheia) + V4 (overlay)
+        plano_path = self.root / "plano-multi.json"
+        plano_path.write_text(
+            json.dumps(
+                {
+                    "slug": "teste-multi",
+                    "trechos": [{"id": "T01", "funcao": "PROVA", "inicio": 1.0, "fim": 6.0, "titulo": "Bloco"}],
+                }
+            ),
+            encoding="utf-8",
+        )
+        apoios_path = self.root / "apoios-multi.json"
+        apoios_path.write_text(
+            json.dumps(
+                {
+                    "cenas": [
+                        {"id": "C01", "tipo": "tela-cheia", "inicio": 1.0, "fim": 2.5, "arquivo": str(self.midia)},
+                        {"id": "C02", "tipo": "overlay", "inicio": 3.0, "fim": 4.2, "arquivo": str(overlay_mov)},
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+        entrega_m = self.root / "entrega-multi"
+        res_edl = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPTS_DIR / "exportar_edl.py"),
+                str(plano_path),
+                "--midia",
+                str(self.midia),
+                "--apoios",
+                str(apoios_path),
+                "--saida",
+                str(entrega_m),
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        out_edl = json.loads(res_edl.stdout)
+        self.assertEqual(out_edl["apoios_conectados"], 2)
+        xml_root = ET.fromstring(Path(out_edl["fcpxml"]).read_text(encoding="utf-8"))
+        lanes = {el.attrib.get("lane") for el in xml_root.findall(".//asset-clip") if "lane" in el.attrib}
+        self.assertEqual(lanes, {"2", "3"})
+
 
 if __name__ == "__main__":
     unittest.main()
